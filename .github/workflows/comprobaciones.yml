@@ -1,0 +1,54 @@
+name: Comprobaciones
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: comprobaciones
+  cancel-in-progress: false
+
+jobs:
+  comprobar:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      desplegar: ${{ steps.check.outputs.desplegar }}
+    steps:
+      - name: Checkout de main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Preparar Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Comprobar webs y guardar si toca
+        id: check
+        shell: bash
+        run: |
+          salida=$(go run ./scripts/comprobar -commit)
+          echo "$salida"
+          if echo "$salida" | grep -q '^cambios=true$'; then
+            echo "desplegar=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "desplegar=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  desplegar:
+    needs: comprobar
+    if: needs.comprobar.outputs.desplegar == 'true'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/despliegue.yml
+    secrets: inherit
