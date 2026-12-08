@@ -1,0 +1,71 @@
+name: Comprobaciones
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: comprobaciones
+  cancel-in-progress: false
+
+jobs:
+  comprobar:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      desplegar: ${{ steps.check.outputs.desplegar }}
+    steps:
+      - name: Checkout de main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Preparar Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Traer los datos anteriores del bot
+        shell: bash
+        run: |
+          # main no tiene los datos (los escribe el bot en data). Hay que
+          # copiarlos antes de comprobar o cada ejecución empezaría de cero.
+          codigo=0
+          git ls-remote --exit-code --heads origin data || codigo=$?
+          if [ "$codigo" -eq 0 ]; then
+            git fetch --depth=1 origin data
+            git checkout FETCH_HEAD -- docs/datos
+          elif [ "$codigo" -eq 2 ]; then
+            echo "Todavía no existe la rama data: primera ejecución."
+          else
+            echo "No se pudo consultar la rama data (código $codigo); se aborta sin escribir nada." >&2
+            exit 1
+          fi
+
+      - name: Comprobar webs y guardar si toca
+        id: check
+        shell: bash
+        run: |
+          salida=$(go run ./scripts/comprobar -commit)
+          echo "$salida"
+          if echo "$salida" | grep -q '^desplegar=true$'; then
+            echo "desplegar=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "desplegar=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  desplegar:
+    needs: comprobar
+    if: needs.comprobar.outputs.desplegar == 'true'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/despliegue.yml
+    secrets: inherit
