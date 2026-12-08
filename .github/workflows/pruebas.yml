@@ -36,3 +36,6 @@ jobs:
 
       - name: Tests
         run: go test ./...
+
+      - name: Incidencias.json actualizado
+        run: go run ./scripts/incidencias -check
