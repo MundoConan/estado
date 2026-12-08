@@ -48,6 +48,7 @@ type acumulado struct {
 type Interno struct {
 	Version            int                             `json:"version"`
 	UltimaComprobacion string                          `json:"ultima_comprobacion"`
+	UltimoDespliegue   string                          `json:"ultimo_despliegue"`
 	Fallos             map[string]int                  `json:"fallos"`
 	Tiempos            map[string]map[string]acumulado `json:"tiempos"`
 }
@@ -142,11 +143,11 @@ func estadosPrevios(a Actual) map[string]Estado {
 	return out
 }
 
-func horaGuardada(a Actual) time.Time {
-	if a.Actualizado == "" {
+func horaDe(texto string) time.Time {
+	if texto == "" {
 		return time.Time{}
 	}
-	t, err := time.Parse(time.RFC3339, a.Actualizado)
+	t, err := time.Parse(time.RFC3339, texto)
 	if err != nil {
 		return time.Time{}
 	}
@@ -160,13 +161,15 @@ func cambioRelevante(estado, anterior Estado, fallos, fallosAnteriores int) bool
 	return estado != anterior || fallos != fallosAnteriores
 }
 
-// debeGuardar decide si esta ejecución termina con commit. Los cambios de
-// estado se guardan al momento; lo demás espera al intervalo correspondiente.
-func debeGuardar(hayCambio bool, ultima, ahora time.Time, cfg Config, hayProblemas bool) bool {
-	if hayCambio || ultima.IsZero() {
+// debeDesplegar decide si esta ejecución publica la página. Los datos se
+// guardan en cada ejecución, pero Pages tiene un límite de publicaciones, así
+// que el despliegue respeta la cadencia: al momento si cambia el estado, cada
+// 10 minutos con problemas y cada hora si todo va bien.
+func debeDesplegar(hayCambio bool, ultimo, ahora time.Time, cfg Config, hayProblemas bool) bool {
+	if hayCambio || ultimo.IsZero() {
 		return true
 	}
-	minutos := ahora.Sub(ultima).Minutes()
+	minutos := ahora.Sub(ultimo).Minutes()
 	if hayProblemas && minutos >= float64(cfg.Umbrales.Commit.ConProblemasMinutos) {
 		return true
 	}
@@ -208,6 +211,24 @@ func ponerSimbolo(d Dia, indice int, e Estado) Dia {
 	return d
 }
 
+// rellenarDesdeUltima completa con el último estado conocido los minutos que
+// no se comprobaron desde la ejecución anterior. Si se cruzó la medianoche,
+// rellena el final de ayer y también el principio de hoy: sin eso, cada día
+// empezaría con un tramo «sin datos» hasta el primer commit.
+func rellenarDesdeUltima(h *Historial, id string, ultima, ahora time.Time, anterior Estado) {
+	if ultima.IsZero() {
+		return
+	}
+	fechaHoy := ahora.UTC().Format("2006-01-02")
+	fechaUltima := ultima.UTC().Format("2006-01-02")
+	if fechaUltima == fechaHoy {
+		rellenarHuecos(h, id, fechaHoy, slot(ultima)+1, slot(ahora)-1, anterior)
+		return
+	}
+	rellenarHuecos(h, id, fechaUltima, slot(ultima)+1, 287, anterior)
+	rellenarHuecos(h, id, fechaHoy, 0, slot(ahora)-1, anterior)
+}
+
 // rellenarHuecos completa con el último estado conocido los minutos que no se
 // guardaron entre un commit y el siguiente. No toca días que no existen.
 func rellenarHuecos(h *Historial, id, fecha string, desde, hasta int, anterior Estado) {
@@ -226,31 +247,42 @@ func rellenarHuecos(h *Historial, id, fecha string, desde, hasta int, anterior E
 }
 
 // actualizarMedias escribe en t la media de cada hora con muestras guardadas.
-func actualizarMedias(h *Historial, id, fecha string, tiempos map[string]acumulado) {
+// Recorre todas las fechas del acumulador, no solo la de hoy, para que la
+// última hora del día no se pierda al cruzar la medianoche.
+func actualizarMedias(h *Historial, id string, tiempos map[string]acumulado) {
 	dias, ok := h.Sitios[id]
 	if !ok {
 		return
 	}
-	d, ok := dias[fecha]
-	if !ok {
-		return
-	}
-	if d.T == nil {
-		d.T = make([]*int64, 24)
-	}
-	prefijo := fecha + "-"
+	medias := make(map[string]map[int]int64)
 	for clave, acum := range tiempos {
-		if !strings.HasPrefix(clave, prefijo) || acum.N == 0 {
+		if acum.N == 0 || len(clave) < 12 {
 			continue
 		}
-		hora, err := strconv.Atoi(strings.TrimPrefix(clave, prefijo))
+		hora, err := strconv.Atoi(clave[11:])
 		if err != nil || hora < 0 || hora > 23 {
 			continue
 		}
-		media := acum.Suma / int64(acum.N)
-		d.T[hora] = &media
+		fecha := clave[:10]
+		if medias[fecha] == nil {
+			medias[fecha] = make(map[int]int64)
+		}
+		medias[fecha][hora] = acum.Suma / int64(acum.N)
 	}
-	dias[fecha] = d
+	for fecha, porHora := range medias {
+		d, ok := dias[fecha]
+		if !ok {
+			continue
+		}
+		if d.T == nil {
+			d.T = make([]*int64, 24)
+		}
+		for hora, media := range porHora {
+			m := media
+			d.T[hora] = &m
+		}
+		dias[fecha] = d
+	}
 }
 
 func recortarHistorial(h *Historial, ahora time.Time, dias int) {

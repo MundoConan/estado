@@ -21,12 +21,12 @@ jobs:
       desplegar: ${{ steps.check.outputs.desplegar }}
     steps:
       - name: Checkout de main
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: main
 
       - name: Preparar Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: false
@@ -37,7 +37,7 @@ jobs:
         run: |
           salida=$(go run ./scripts/comprobar -commit)
           echo "$salida"
-          if echo "$salida" | grep -q '^cambios=true$'; then
+          if echo "$salida" | grep -q '^desplegar=true$'; then
             echo "desplegar=true" >> "$GITHUB_OUTPUT"
           else
             echo "desplegar=false" >> "$GITHUB_OUTPUT"

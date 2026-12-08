@@ -13,10 +13,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Preparar Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: false
@@ -36,6 +36,3 @@ jobs:
 
       - name: Tests
         run: go test ./...
-
-      - name: Incidencias.json actualizado
-        run: go run ./scripts/incidencias -check

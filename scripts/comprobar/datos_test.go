@@ -77,41 +77,77 @@ func TestCambioRelevanteIncluyeContadorDeFallos(t *testing.T) {
 	}
 }
 
-func TestCadenciaDeCommits(t *testing.T) {
+func TestCadenciaDeDespliegue(t *testing.T) {
 	cfg := configPrueba("https://mundoconan.com")
 	ahora := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 
-	if !debeGuardar(true, ahora.Add(-time.Minute), ahora, cfg, false) {
-		t.Error("un cambio de estado se guarda al momento")
+	if !debeDesplegar(true, ahora.Add(-time.Minute), ahora, cfg, false) {
+		t.Error("un cambio de estado se publica al momento")
 	}
-	if !debeGuardar(false, time.Time{}, ahora, cfg, false) {
-		t.Error("la primera ejecución guarda los ficheros")
+	if !debeDesplegar(false, time.Time{}, ahora, cfg, false) {
+		t.Error("la primera ejecución publica la página")
 	}
-	if debeGuardar(false, ahora.Add(-59*time.Minute), ahora, cfg, false) {
-		t.Error("sin cambios y todo bien, antes de una hora no se guarda")
+	if debeDesplegar(false, ahora.Add(-59*time.Minute), ahora, cfg, false) {
+		t.Error("sin cambios y todo bien, antes de una hora no se publica")
 	}
-	if !debeGuardar(false, ahora.Add(-60*time.Minute), ahora, cfg, false) {
-		t.Error("sin cambios, a la hora se guarda")
+	if !debeDesplegar(false, ahora.Add(-60*time.Minute), ahora, cfg, false) {
+		t.Error("sin cambios, a la hora se publica")
 	}
-	if debeGuardar(false, ahora.Add(-9*time.Minute), ahora, cfg, true) {
-		t.Error("con problemas, antes de 10 minutos no se guarda")
+	if debeDesplegar(false, ahora.Add(-9*time.Minute), ahora, cfg, true) {
+		t.Error("con problemas, antes de 10 minutos no se publica")
 	}
-	if !debeGuardar(false, ahora.Add(-10*time.Minute), ahora, cfg, true) {
-		t.Error("con problemas, a los 10 minutos se guarda")
+	if !debeDesplegar(false, ahora.Add(-10*time.Minute), ahora, cfg, true) {
+		t.Error("con problemas, a los 10 minutos se publica")
 	}
 }
 
-func TestMediasHorarias(t *testing.T) {
+func TestMedianocheRellenaElPrincipioDelDia(t *testing.T) {
 	h := nuevoHistorial()
-	h.Sitios["cartas"] = map[string]Dia{"2026-12-06": diaNuevo()}
+	h.Sitios["cartas"] = map[string]Dia{
+		"2026-12-06": diaNuevo(),
+		"2026-12-07": diaNuevo(),
+	}
+	ultima := time.Date(2026, 12, 6, 23, 30, 0, 0, time.UTC)
+	ahora := time.Date(2026, 12, 7, 0, 31, 0, 0, time.UTC)
+
+	rellenarDesdeUltima(&h, "cartas", ultima, ahora, EstadoOK)
+
+	ayer := []rune(h.Sitios["cartas"]["2026-12-06"].E)
+	for i := 283; i <= 287; i++ {
+		if ayer[i] != 'o' {
+			t.Errorf("final de ayer, posición %d: esperaba o, got %c", i, ayer[i])
+		}
+	}
+	hoy := []rune(h.Sitios["cartas"]["2026-12-07"].E)
+	for i := 0; i <= 5; i++ {
+		if hoy[i] != 'o' {
+			t.Errorf("principio de hoy, posición %d: esperaba o, got %c", i, hoy[i])
+		}
+	}
+	if hoy[6] != '·' {
+		t.Errorf("la posición actual no la rellena esta función: got %c", hoy[6])
+	}
+}
+
+func TestMediasHorariasDeTodasLasFechas(t *testing.T) {
+	h := nuevoHistorial()
+	h.Sitios["cartas"] = map[string]Dia{
+		"2026-12-06": diaNuevo(),
+		"2026-12-05": diaNuevo(),
+	}
 	tiempos := map[string]acumulado{
 		"2026-12-06-10": {Suma: 100 + 200, N: 2},
-		"2026-12-05-10": {Suma: 999, N: 1},
+		"2026-12-05-23": {Suma: 999, N: 1},
 	}
-	actualizarMedias(&h, "cartas", "2026-12-06", tiempos)
+	actualizarMedias(&h, "cartas", tiempos)
 	media := h.Sitios["cartas"]["2026-12-06"].T[10]
 	if media == nil || *media != 150 {
 		t.Fatalf("esperaba media 150, got %v", media)
+	}
+	// La última hora del día anterior también se escribe al cruzar medianoche.
+	ultima := h.Sitios["cartas"]["2026-12-05"].T[23]
+	if ultima == nil || *ultima != 999 {
+		t.Fatalf("esperaba la media de ayer a las 23, got %v", ultima)
 	}
 	if otra := h.Sitios["cartas"]["2026-12-06"].T[11]; otra != nil {
 		t.Error("una hora sin muestras debe quedar en null")

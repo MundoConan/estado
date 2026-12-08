@@ -61,13 +61,14 @@ func main() {
 	}
 
 	previos := estadosPrevios(anterior)
-	ultima := horaGuardada(anterior)
+	ultima := horaDe(interno.UltimaComprobacion)
+	ultimoDespliegue := horaDe(interno.UltimoDespliegue)
 	observaciones := comprobarTodos(context.Background(), cfg, nuevoCliente(cfg), ahora)
 
 	nuevo := Actual{Version: 1}
 	hayCambio := false
 	hayProblemas := false
-	fechaHoy := ahora.Format("2006-01-02")
+	fechaHoy := ahora.UTC().Format("2006-01-02")
 	indiceHoy := slot(ahora)
 
 	for _, s := range cfg.Sitios {
@@ -105,45 +106,46 @@ func main() {
 		dia = ponerSimbolo(dia, indiceHoy, estado)
 		historial.Sitios[s.ID][fechaHoy] = dia
 
-		if !ultima.IsZero() {
-			fechaUltima := ultima.Format("2006-01-02")
-			if fechaUltima == fechaHoy {
-				rellenarHuecos(&historial, s.ID, fechaHoy, slot(ultima)+1, indiceHoy-1, previos[s.ID])
-			} else {
-				rellenarHuecos(&historial, s.ID, fechaUltima, slot(ultima)+1, 287, previos[s.ID])
-			}
-		}
+		rellenarDesdeUltima(&historial, s.ID, ultima, ahora, previos[s.ID])
+
 		if r.tiempoMS != nil {
 			interno.sumar(s.ID, fechaHoy, ahora.Hour(), *r.tiempoMS)
 		}
-		actualizarMedias(&historial, s.ID, fechaHoy, interno.Tiempos[s.ID])
+	}
+	// Las medias se calculan después de acumular todas las muestras y se
+	// escriben para cualquier fecha con datos, no solo la de hoy.
+	for _, s := range cfg.Sitios {
+		actualizarMedias(&historial, s.ID, interno.Tiempos[s.ID])
 	}
 
-	guardar := debeGuardar(hayCambio, ultima, ahora, cfg, hayProblemas)
-	if guardar {
-		nuevo.Actualizado = ahora.Format(time.RFC3339)
-		interno.UltimaComprobacion = nuevo.Actualizado
-		recortarHistorial(&historial, ahora, cfg.Umbrales.DiasHistorial)
-		recortarInterno(&interno, ahora, cfg.Umbrales.DiasHistorial)
+	desplegar := debeDesplegar(hayCambio, ultimoDespliegue, ahora, cfg, hayProblemas)
+	nuevo.Actualizado = ahora.Format(time.RFC3339)
+	interno.UltimaComprobacion = nuevo.Actualizado
+	if desplegar {
+		interno.UltimoDespliegue = nuevo.Actualizado
+	}
+	recortarHistorial(&historial, ahora, cfg.Umbrales.DiasHistorial)
+	recortarInterno(&interno, ahora, cfg.Umbrales.DiasHistorial)
 
-		for _, archivo := range []struct {
-			ruta  string
-			valor any
-		}{
-			{rutaActual, nuevo},
-			{rutaHistorial, historial},
-			{rutaInterno, interno},
-		} {
-			if err := escribirJSON(archivo.ruta, archivo.valor); err != nil {
-				fmt.Fprintf(os.Stderr, "escribir %s: %v\n", archivo.ruta, err)
-				os.Exit(1)
-			}
+	// Los tres JSON se guardan en cada ejecución: así el acumulador de tiempos
+	// y el contador de fallos no se pierden entre despliegues.
+	for _, archivo := range []struct {
+		ruta  string
+		valor any
+	}{
+		{rutaActual, nuevo},
+		{rutaHistorial, historial},
+		{rutaInterno, interno},
+	} {
+		if err := escribirJSON(archivo.ruta, archivo.valor); err != nil {
+			fmt.Fprintf(os.Stderr, "escribir %s: %v\n", archivo.ruta, err)
+			os.Exit(1)
 		}
-		if *hacerPush {
-			if err := commitYPush(*dirDatos, nuevo.Actualizado); err != nil {
-				fmt.Fprintf(os.Stderr, "git: %v\n", err)
-				os.Exit(1)
-			}
+	}
+	if *hacerPush {
+		if err := commitYPush(*dirDatos, nuevo.Actualizado); err != nil {
+			fmt.Fprintf(os.Stderr, "git: %v\n", err)
+			os.Exit(1)
 		}
 	}
 
@@ -154,7 +156,7 @@ func main() {
 		}
 		fmt.Printf("%s: %s (%s)\n", s.ID, s.Estado, tiempo)
 	}
-	fmt.Printf("cambios=%t\n", guardar)
+	fmt.Printf("desplegar=%t\n", desplegar)
 }
 
 func commitYPush(dirDatos, instante string) error {
@@ -179,9 +181,11 @@ func commitYPush(dirDatos, instante string) error {
 	if err != nil {
 		return fmt.Errorf("git commit: %w: %s", err, salida)
 	}
-	salida, err = ejecutarGit("push", "origin", "HEAD:main")
+	// La rama data es una foto generada, no historia: se reemplaza entera en
+	// cada ejecución para que el repo no crezca con 288 commits al día.
+	salida, err = ejecutarGit("push", "--force", "origin", "HEAD:data")
 	if err != nil {
-		return fmt.Errorf("git push: %w: %s", err, salida)
+		return fmt.Errorf("git push a data: %w: %s", err, salida)
 	}
 	return nil
 }
