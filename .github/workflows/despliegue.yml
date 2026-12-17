@@ -35,10 +35,18 @@ jobs:
           # La rama data es la foto que escribe el bot (main está protegida).
           # Solo se traen los datos del bot: incidencias.json vive en main y
           # se actualiza con cada PR, así que no debe pisarse con la foto.
-          if git fetch --depth=1 origin data; then
+          # Si data no existe, se publica docs/ tal cual; si falla el acceso,
+          # se aborta para no publicar datos incompletos.
+          codigo=0
+          git ls-remote --exit-code --heads origin data || codigo=$?
+          if [ "$codigo" -eq 0 ]; then
+            git fetch --depth=1 origin data
             git checkout FETCH_HEAD -- docs/datos/actual.json docs/datos/historial.json
-          else
+          elif [ "$codigo" -eq 2 ]; then
             echo "Todavía no existe la rama data: se publica docs/ tal cual."
+          else
+            echo "No se pudo consultar la rama data (código $codigo); se aborta el despliegue." >&2
+            exit 1
           fi
 
       - name: Configurar Pages
