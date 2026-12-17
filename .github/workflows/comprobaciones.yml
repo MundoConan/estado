@@ -42,7 +42,16 @@ jobs:
           git ls-remote --exit-code --heads origin data || codigo=$?
           if [ "$codigo" -eq 0 ]; then
             git fetch --depth=1 origin data
-            git checkout FETCH_HEAD -- docs/datos/actual.json docs/datos/historial.json docs/datos/interno.json
+            # Si a data le falta un fichero, se empieza de cero solo con ese
+            # (como hace el motor con un fichero ausente) en vez de fallar
+            # en cada ejecución.
+            for fichero in actual.json historial.json interno.json; do
+              if git cat-file -e "FETCH_HEAD:docs/datos/$fichero" 2>/dev/null; then
+                git checkout FETCH_HEAD -- "docs/datos/$fichero"
+              else
+                echo "::warning::Falta docs/datos/$fichero en la rama data; se empieza de cero con ese fichero."
+              fi
+            done
           elif [ "$codigo" -eq 2 ]; then
             echo "Todavía no existe la rama data: primera ejecución."
           else
