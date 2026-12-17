@@ -1,0 +1,23 @@
+{
+  "sitios": [
+    { "id": "principal",     "nombre": "Principal",     "url": "https://mundoconan.com",              "texto_esperado": "Mundo Conan" },
+    { "id": "cartas",        "nombre": "Cartas",        "url": "https://cartas.mundoconan.com",       "texto_esperado": "MundoConan Cartas" },
+    { "id": "fanfics",       "nombre": "Fanfics",       "url": "https://fanfics.mundoconan.com",      "texto_esperado": "MundoConan FanFics" },
+    { "id": "fanarts",       "nombre": "FanArts",       "url": "https://fanarts.mundoconan.com",      "texto_esperado": "MundoConan FanArts" },
+    { "id": "music",         "nombre": "Music",         "url": "https://music.mundoconan.com",        "texto_esperado": "MundoConan Music" },
+    { "id": "wiki",          "nombre": "Wiki",          "url": "https://wiki.mundoconan.com",         "texto_esperado": "Wiki y Foro de Detective Conan" },
+    { "id": "postulaciones", "nombre": "Postulaciones", "url": "https://postulaciones.mundoconan.com", "texto_esperado": "Postulaciones" }
+  ],
+  "umbrales": {
+    "lenta_ms": 3000,
+    "timeout_ms": 15000,
+    "dias_certificado": 14,
+    "dias_historial": 90,
+    "intervalo_minutos": 5,
+    "fallos_para_caida": 2,
+    "commit": {
+      "todo_bien_minutos": 60,
+      "con_problemas_minutos": 10
+    }
+  }
+}
