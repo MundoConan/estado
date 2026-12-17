@@ -123,7 +123,7 @@ Reglas del motor:
 - Solo se marca `caida` tras 2 fallos seguidos; al responder bien vuelve a `ok` (o a `lenta` si tarda más de 3 s).
 - Aviso de certificado si quedan menos de 14 días.
 - Los datos se guardan en cada ejecución (cada 5 minutos) en la rama `data`. La rama `data` es una foto que se reemplaza entera en cada ejecución, no un historial de commits.
-- El despliegue copia de `data` solo `actual.json` e `historial.json`; `incidencias.json` se queda el de `main`, para que una incidencia recién fusionada no se pise con una foto anterior.
+- El despliegue copia de `data` solo `actual.json` e `historial.json`, y las comprobaciones solo los tres ficheros del bot (`actual.json`, `historial.json` e `interno.json`). `incidencias.json` siempre es el de `main`, para que una incidencia recién fusionada no se pise con una foto anterior.
 - La página se despliega con más calma para no pasar el límite de publicaciones de Pages: al momento si cambia el estado, cada 10 minutos si hay webs lentas o caídas y cada hora si todo va bien.
 - Si entre dos despliegues no se guardó un tramo, el historial rellena esos huecos con el último estado conocido.
 
@@ -139,7 +139,7 @@ Reglas del motor:
 ## Ajustes de GitHub que deben estar activos
 
 - Permiso de escritura para el equipo de desarrollo en el repo.
-- Actions → General → Workflow permissions: permitir lectura y escritura (el bot declara `contents: write` en `comprobaciones.yml`).
+- Actions → General → Workflow permissions: basta con solo lectura. Cada workflow pide en su bloque `permissions:` lo que necesita (`contents: write` en `comprobaciones.yml`; `pages: write` e `id-token: write` para el despliegue), y eso vale aunque el valor por defecto sea solo lectura.
 - Pages → Build and deployment → Source: **GitHub Actions**.
 - Protección de `main`: PR con 1 aprobación. El bot no escribe en `main`, así que no necesita excepción; la rama `data` no debe estar protegida.
 - Actions debe poder crear y actualizar la rama `data` la primera vez (la crea el propio bot).
