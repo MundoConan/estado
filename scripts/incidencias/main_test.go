@@ -1,9 +1,11 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -101,5 +103,27 @@ func TestParsearWebs(t *testing.T) {
 	webs := parsearWebs("[cartas, wiki, todas]")
 	if len(webs) != 3 || webs[0] != "cartas" || webs[2] != "todas" {
 		t.Errorf("parseo incorrecto: %v", webs)
+	}
+}
+
+func TestEjemplosDePruebasCoincidenConElConversor(t *testing.T) {
+	ids, err := cargarIds("../../sitios.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	generado, err := convertir("../../pruebas/incidencias", ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contenido, err := os.ReadFile("../../pruebas/datos/con_problemas/incidencias.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var guardado Salida
+	if err := json.Unmarshal(contenido, &guardado); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(guardado, *generado) {
+		t.Error("pruebas/datos/con_problemas/incidencias.json no coincide con los Markdown; regenéralo con el conversor")
 	}
 }
