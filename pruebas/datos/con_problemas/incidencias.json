@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "incidencias": [
+    {
+      "id": "2026_12_10_lentitud_en_music",
+      "titulo": "Lentitud en Music y FanArts",
+      "tipo": "incidencia",
+      "estado": "resuelto",
+      "inicio": "2026-12-10T18:00:00+01:00",
+      "fin": "2026-12-10T19:15:00+01:00",
+      "webs": [
+        "music",
+        "fanarts"
+      ],
+      "texto": "Durante la emisión del especial de Detective Conan, Music y FanArts respondieron lentas durante algo más de una hora. El servicio quedó restablecido.\n\nActualizaciones\n\n- 10/12 19:15: tiempos de respuesta de nuevo normales."
+    },
+    {
+      "id": "2026_12_16_caida_de_cartas",
+      "titulo": "Caída de Cartas",
+      "tipo": "incidencia",
+      "estado": "en_curso",
+      "inicio": "2026-12-16T10:05:00+01:00",
+      "fin": "",
+      "webs": [
+        "cartas"
+      ],
+      "texto": "Cartas no responde desde las 10:05 (hora de España). El equipo lo está revisando.\n\nActualizaciones\n\n- 16/12 10:20: seguimos investigando."
+    },
+    {
+      "id": "2026_12_20_mantenimiento_en_wiki",
+      "titulo": "Mantenimiento en Wiki",
+      "tipo": "mantenimiento",
+      "estado": "programado",
+      "inicio": "2026-12-20T03:00:00+01:00",
+      "fin": "2026-12-20T03:30:00+01:00",
+      "webs": [
+        "wiki"
+      ],
+      "texto": "Wiki estará fuera de servicio por tareas de mantenimiento.\n\nActualizaciones\n\n- 15/12 18:00: mantenimiento confirmado."
+    }
+  ]
+}
