@@ -36,11 +36,13 @@ jobs:
         run: |
           # main no tiene los datos (los escribe el bot en data). Hay que
           # copiarlos antes de comprobar o cada ejecución empezaría de cero.
+          # Solo los tres ficheros del bot: incidencias.json se queda el de
+          # main para no volver a guardar en data una copia antigua.
           codigo=0
           git ls-remote --exit-code --heads origin data || codigo=$?
           if [ "$codigo" -eq 0 ]; then
             git fetch --depth=1 origin data
-            git checkout FETCH_HEAD -- docs/datos
+            git checkout FETCH_HEAD -- docs/datos/actual.json docs/datos/historial.json docs/datos/interno.json
           elif [ "$codigo" -eq 2 ]; then
             echo "Todavía no existe la rama data: primera ejecución."
           else
