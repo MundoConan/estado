@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "actualizado": "2026-12-19T17:51:40Z",
+  "sitios": [
+    {
+      "id": "principal",
+      "nombre": "Principal",
+      "url": "https://mundoconan.com",
+      "estado": "ok",
+      "tiempo_ms": 333,
+      "dias_certificado": 36,
+      "aviso_certificado": false
+    },
+    {
+      "id": "cartas",
+      "nombre": "Cartas",
+      "url": "https://cartas.mundoconan.com",
+      "estado": "ok",
+      "tiempo_ms": 326,
+      "dias_certificado": 36,
+      "aviso_certificado": false
+    },
+    {
+      "id": "fanfics",
+      "nombre": "Fanfics",
+      "url": "https://fanfics.mundoconan.com",
+      "estado": "ok",
+      "tiempo_ms": 408,
+      "dias_certificado": 83,
+      "aviso_certificado": false
+    },
+    {
+      "id": "fanarts",
+      "nombre": "FanArts",
+      "url": "https://fanarts.mundoconan.com",
+      "estado": "ok",
+      "tiempo_ms": 409,
+      "dias_certificado": 38,
+      "aviso_certificado": false
+    },
+    {
+      "id": "music",
+      "nombre": "Music",
+      "url": "https://music.mundoconan.com",
+      "estado": "ok",
+      "tiempo_ms": 818,
+      "dias_certificado": 85,
+      "aviso_certificado": false
+    },
+    {
+      "id": "wiki",
+      "nombre": "Wiki",
+      "url": "https://wiki.mundoconan.com",
+      "estado": "ok",
+      "tiempo_ms": 579,
+      "dias_certificado": 84,
+      "aviso_certificado": false
+    },
+    {
+      "id": "postulaciones",
+      "nombre": "Postulaciones",
+      "url": "https://postulaciones.mundoconan.com",
+      "estado": "ok",
+      "tiempo_ms": 352,
+      "dias_certificado": 83,
+      "aviso_certificado": false
+    }
+  ]
+}
