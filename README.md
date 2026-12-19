@@ -8,12 +8,22 @@ Página de estado de las webs públicas de MundoConan, al estilo de GitHub o Dis
 
 ## Cómo funciona
 
-1. GitHub Actions ejecuta `scripts/comprobar` cada 5 minutos (`comprobaciones.yml`).
+1. `comprobaciones.yml` ejecuta `scripts/comprobar` cada 5 minutos. Lo lanza desde fuera un cron por `workflow_dispatch`; el `schedule` de GitHub se queda solo como respaldo (ver «Ritmo de las comprobaciones»).
 2. El script comprueba las 7 webs y guarda el resultado en JSON.
 3. Los JSON viven en la rama `data`, no en `main` (que está protegida).
 4. `despliegue.yml` publica `docs/` en GitHub Pages combinando la página de `main` con los datos de `data`.
 5. La página es estática (HTML, CSS y JavaScript sin framework ni librerías externas) y lee esos JSON.
 6. Las incidencias y mantenimientos se escriben a mano en Markdown y un conversor los pasa a JSON.
+
+## Ritmo de las comprobaciones
+
+GitHub no ejecuta los `schedule` en punto: su documentación avisa de que retrasa los trabajos programados cuando hay carga (sobre todo al empezar cada hora) y de que algunos se llegan a descartar. Con `cron: '*/5 * * * *'` a solas, `Comprobaciones` corría en la práctica cada pocas horas: entre el 17 y el 19 de diciembre de 2026 hubo 9 ejecuciones programadas, separadas entre 3 y 6 horas y media. Como hacen falta 2 fallos seguidos para marcar una caída, una web podía llevar horas caída antes de aparecer en la página.
+
+El workflow tampoco puede relanzarse solo: lo que hace el `GITHUB_TOKEN` no dispara otros workflows.
+
+Por eso `Comprobaciones` acepta `workflow_dispatch` y la idea es lanzarlo desde fuera cada 5 minutos, con credenciales de una GitHub App de la organización que solo tiene permiso *Actions: lectura y escritura* en este repo. Así no dependen de la cuenta de ninguna persona y la organización puede revocarlas cuando quiera. El `schedule` se queda como respaldo: si el disparo externo falla, se sigue comprobando, aunque sea cada pocas horas.
+
+Hasta que ese disparo esté montado, solo corre el `schedule`.
 
 ## Estructura del repo
 
@@ -129,7 +139,7 @@ Reglas del motor:
 
 ## Qué hacer si…
 
-- **La página no se actualiza.** Mira la pestaña Actions: `Comprobaciones` debe ejecutarse cada 5 min y actualizar la rama `data`. Comprueba también que el último `Despliegue` terminó bien. Pages guarda los ficheros en caché unos 10 minutos; si los datos tienen más de hora y media, la propia página avisa.
+- **La página no se actualiza.** Mira en la pestaña Actions la última ejecución de `Comprobaciones`. Si su evento es `workflow_dispatch` y es de hace menos de 5 minutos, el ritmo es el bueno. Si solo hay ejecuciones con evento `schedule`, el disparo externo está parado y está funcionando el respaldo (cada pocas horas). Comprueba también que `Comprobaciones` no esté desactivado (GitHub desactiva los programados tras 60 días sin actividad en el repo) y que el último `Despliegue` terminó bien. Pages guarda los ficheros en caché unos 10 minutos; si los datos tienen más de hora y media, la propia página avisa.
 - **Una web sale caída y no lo está.** Puede ser que no responda 200, que falte el texto esperado o que tarde más de 15 s. Prueba con `curl -sL -A "MundoConanEstado/1.0" <url> | grep "<texto>"`. Recuerda que hacen falta 2 fallos seguidos para marcarla caída.
 - **Una web cambió de título o de texto.** Saldrá caída sin estarlo. Cambia `texto_esperado` en `sitios.json` y abre una PR.
 - **El certificado caduca pronto.** La página muestra el aviso. Renueva el certificado en el servidor; el aviso desaparece en la siguiente comprobación.
@@ -141,7 +151,8 @@ Reglas del motor:
 - Permiso de escritura para el equipo de desarrollo en el repo.
 - Actions → General → Workflow permissions: basta con solo lectura. Cada workflow pide en su bloque `permissions:` lo que necesita (`contents: write` en `comprobaciones.yml`; `pages: write` e `id-token: write` para el despliegue), y eso vale aunque el valor por defecto sea solo lectura.
 - Pages → Build and deployment → Source: **GitHub Actions**.
-- Protección de `main`: PR con 1 aprobación. El bot no escribe en `main`, así que no necesita excepción; la rama `data` no debe estar protegida.
+- Protección de `main`: PR con 1 aprobación y, antes de fusionar, el check `pruebas` en verde (Settings → Rules → Rulesets → `reglas` → Require status checks to pass → `pruebas`). El bot no escribe en `main`, así que no necesita excepción; la rama `data` no debe estar protegida.
+- GitHub App de la organización para el disparo de `Comprobaciones` (todavía sin crear): permiso de repositorio **Actions: Read and write**, instalada solo en `estado` y sin webhooks. Sus credenciales no van al repo: van como secretos del Worker que dispara.
 - Actions debe poder crear y actualizar la rama `data` la primera vez (la crea el propio bot).
 
 ## Desarrollo local
