@@ -15,6 +15,10 @@ concurrency:
 jobs:
   comprobar:
     runs-on: ubuntu-latest
+    # Una ejecución normal tarda alrededor de un minuto. Si una se quedara
+    # colgada, retendría el grupo de concurrencia hasta el límite por defecto
+    # (6 horas) y no habría comprobaciones en todo ese rato.
+    timeout-minutes: 10
     permissions:
       contents: write
     outputs:
