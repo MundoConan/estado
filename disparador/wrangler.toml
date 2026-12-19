@@ -1,0 +1,8 @@
+# Disparador de Comprobaciones. Los tres secretos se ponen con wrangler
+# (ver README.md); aquí no va ninguna credencial.
+name = "estado-disparador"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+
+[triggers]
+crons = ["*/5 * * * *"]
