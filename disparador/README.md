@@ -22,16 +22,18 @@ Después, en la página de la App:
 3. **Install App** → la organización → **Only select repositories** → `estado` → **Install**.
 4. Apunta el **installation ID**: es el número final de la url de la instalación, `https://github.com/organizations/MundoConan/settings/installations/<número>`.
 
-## 2. Publicar el Worker (lo puede alojar cualquier cuenta de Cloudflare)
+## 2. Publicar el Worker (en la cuenta de Cloudflare de la organización)
 
-Hace falta Node, para `npx wrangler`. El plan gratuito de Cloudflare admite 5 cron por cuenta.
+Mejor en la cuenta de la organización y no en la de una persona: si esa persona se va o pierde la cuenta, el disparo se para y la clave se queda en su cuenta. La organización ya usa Cloudflare para los DNS de `mundoconan.com`, así que puede ir en esa misma cuenta. El plan gratuito admite 5 cron por cuenta.
+
+Hace falta Node, para `npx wrangler`. La versión va fijada en los comandos para que todos los despliegues usen la misma; para cambiarla, cambiar el número.
 
 ```bash
 cd disparador
-npx wrangler deploy
-npx wrangler secret put APP_ID             # pega el App ID
-npx wrangler secret put INSTALLATION_ID    # pega el installation ID
-npx wrangler secret put APP_PRIVATE_KEY < ruta/al/archivo.pem
+npx wrangler@4.176.0 deploy
+npx wrangler@4.176.0 secret put APP_ID             # pega el App ID
+npx wrangler@4.176.0 secret put INSTALLATION_ID    # pega el installation ID
+npx wrangler@4.176.0 secret put APP_PRIVATE_KEY < ruta/al/archivo.pem
 ```
 
 Hasta que estén los tres secretos, cada disparo dará error en el log; no pasa nada. El `.pem` no se guarda en el clon ni en el repo.
@@ -52,6 +54,7 @@ La página avisa con «Los datos tienen más de hora y media» en cuanto el disp
 
 - **`token de instalación: HTTP 401`**: el `.pem` o el App ID no son los de la App, o la clave se borró de la App (hay que generar otra y volver a subirla).
 - **`dispatch: HTTP 404`**: la App no está instalada en `estado`, o `INSTALLATION_ID` no es el de esa instalación.
+- **`dispatch: HTTP 403 Resource not accessible by integration`**: a la App le falta el permiso *Actions: Read and write*.
 - **`INSTALLATION_ID debe ser un número`**: falta algún secreto por poner.
 
 En local: `node --test disparador/worker.test.mjs`.

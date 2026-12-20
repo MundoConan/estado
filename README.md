@@ -8,7 +8,7 @@ Página de estado de las webs públicas de MundoConan, al estilo de GitHub o Dis
 
 ## Cómo funciona
 
-1. `comprobaciones.yml` ejecuta `scripts/comprobar` cada 5 minutos. Lo lanza desde fuera un cron por `workflow_dispatch`; el `schedule` de GitHub se queda solo como respaldo (ver «Ritmo de las comprobaciones»).
+1. `comprobaciones.yml` ejecuta `scripts/comprobar`. La idea es que corra cada 5 minutos, lanzado desde fuera por un cron con `workflow_dispatch`; hasta que ese disparo esté montado lo lanza el `schedule` de GitHub, que corre cada pocas horas (ver «Ritmo de las comprobaciones»).
 2. El script comprueba las 7 webs y guarda el resultado en JSON.
 3. Los JSON viven en la rama `data`, no en `main` (que está protegida).
 4. `despliegue.yml` publica `docs/` en GitHub Pages combinando la página de `main` con los datos de `data`.
