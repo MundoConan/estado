@@ -8,7 +8,7 @@ Página de estado de las webs públicas de MundoConan, al estilo de GitHub o Dis
 
 ## Cómo funciona
 
-1. `comprobaciones.yml` ejecuta `scripts/comprobar`. La idea es que corra cada 5 minutos, lanzado desde fuera por un cron con `workflow_dispatch`; hasta que ese disparo esté montado lo lanza el `schedule` de GitHub, que corre cada pocas horas (ver «Ritmo de las comprobaciones»).
+1. `comprobaciones.yml` ejecuta `scripts/comprobar` cada 5 minutos. Lo lanza desde fuera un cron por `workflow_dispatch`; el `schedule` de GitHub se queda solo como respaldo (ver «Ritmo de las comprobaciones»).
 2. El script comprueba las 7 webs y guarda el resultado en JSON.
 3. Los JSON viven en la rama `data`, no en `main` (que está protegida).
 4. `despliegue.yml` publica `docs/` en GitHub Pages combinando la página de `main` con los datos de `data`.
@@ -23,7 +23,7 @@ El workflow tampoco puede relanzarse solo: lo que hace el `GITHUB_TOKEN` no disp
 
 Por eso `Comprobaciones` acepta `workflow_dispatch` y se lanza desde fuera cada 5 minutos, con credenciales de una GitHub App de la organización que solo tiene permiso *Actions: lectura y escritura* en este repo. Así no dependen de la cuenta de ninguna persona y la organización puede revocarlas cuando quiera. El `schedule` se queda como respaldo: si el disparo externo falla, se sigue comprobando, aunque sea cada pocas horas.
 
-El código del disparo y cómo se monta están en [`disparador/`](disparador/README.md). Hasta que esté montado, solo corre el `schedule`.
+El código del disparo y cómo se monta están en [`disparador/`](disparador/README.md). Ya está montado, así que `Comprobaciones` corre cada 5 minutos; el `schedule` sigue de respaldo.
 
 ## Estructura del repo
 
@@ -153,7 +153,7 @@ Reglas del motor:
 - Actions → General → Workflow permissions: basta con solo lectura. Cada workflow pide en su bloque `permissions:` lo que necesita (`contents: write` en `comprobaciones.yml`; `pages: write` e `id-token: write` para el despliegue), y eso vale aunque el valor por defecto sea solo lectura.
 - Pages → Build and deployment → Source: **GitHub Actions**.
 - Protección de `main`: PR con 1 aprobación y, antes de fusionar, el check `pruebas` en verde (Settings → Rules → Rulesets → `reglas` → Require status checks to pass → `pruebas`). El bot no escribe en `main`, así que no necesita excepción; la rama `data` no debe estar protegida.
-- GitHub App de la organización para el disparo de `Comprobaciones` (todavía sin crear): permiso de repositorio **Actions: Read and write**, instalada solo en `estado` y sin webhooks. Sus credenciales no van al repo: van como secretos del Worker que dispara.
+- GitHub App de la organización para el disparo de `Comprobaciones` (`mundoconan-estado-disparador`): permiso de repositorio **Actions: Read and write**, instalada solo en `estado` y sin webhooks. Sus credenciales no van al repo: van como secretos del Worker que dispara.
 - Actions debe poder crear y actualizar la rama `data` la primera vez (la crea el propio bot).
 
 ## Desarrollo local

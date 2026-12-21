@@ -4,6 +4,8 @@ GitHub retrasa mucho los `schedule` (en este repo corría cada pocas horas en ve
 
 `worker.mjs` no tiene dependencias. Se autentica como una GitHub App de la organización: no depende de la cuenta de ninguna persona, no caduca y la organización puede revocarla cuando quiera. Sus credenciales van como secretos del Worker; nunca al código ni al repo.
 
+**Estado (21-dic-2026):** ya está montado. La App `mundoconan-estado-disparador` existe, el Worker `estado-disparador` está publicado en la cuenta de Cloudflare de la organización con los tres secretos, y hay un `workflow_dispatch` cada 5 minutos. Los pasos de abajo quedan para recrearlo, revisarlo o moverlo.
+
 ## 1. Crear la GitHub App (la crea quien sea propietario de la organización)
 
 Organization Settings → Developer settings → GitHub Apps → New GitHub App:
