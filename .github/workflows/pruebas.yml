@@ -39,3 +39,12 @@ jobs:
 
       - name: Incidencias.json actualizado
         run: go run ./scripts/incidencias -check
+
+      - name: Preparar Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      # Las pruebas del disparo no tocan GitHub ni Cloudflare.
+      - name: Disparador
+        run: node --test disparador/worker.test.mjs

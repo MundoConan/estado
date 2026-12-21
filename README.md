@@ -21,9 +21,9 @@ GitHub no ejecuta los `schedule` en punto: su documentación avisa de que retras
 
 El workflow tampoco puede relanzarse solo: lo que hace el `GITHUB_TOKEN` no dispara otros workflows.
 
-Por eso `Comprobaciones` acepta `workflow_dispatch` y la idea es lanzarlo desde fuera cada 5 minutos, con credenciales de una GitHub App de la organización que solo tiene permiso *Actions: lectura y escritura* en este repo. Así no dependen de la cuenta de ninguna persona y la organización puede revocarlas cuando quiera. El `schedule` se queda como respaldo: si el disparo externo falla, se sigue comprobando, aunque sea cada pocas horas.
+Por eso `Comprobaciones` acepta `workflow_dispatch` y se lanza desde fuera cada 5 minutos, con credenciales de una GitHub App de la organización que solo tiene permiso *Actions: lectura y escritura* en este repo. Así no dependen de la cuenta de ninguna persona y la organización puede revocarlas cuando quiera. El `schedule` se queda como respaldo: si el disparo externo falla, se sigue comprobando, aunque sea cada pocas horas.
 
-Hasta que ese disparo esté montado, solo corre el `schedule`.
+El código del disparo y cómo se monta están en [`disparador/`](disparador/README.md). Ya está montado, así que `Comprobaciones` corre cada 5 minutos; el `schedule` sigue de respaldo.
 
 ## Estructura del repo
 
@@ -31,12 +31,13 @@ Hasta que ese disparo esté montado, solo corre el `schedule`.
 .github/workflows/
   comprobaciones.yml      cada 5 min: comprueba, guarda en data y despliega si toca
   despliegue.yml          publica docs/ en GitHub Pages con los datos de data
-  pruebas.yml             gofmt, go vet y go test en cada PR y push a main
+  pruebas.yml             gofmt, go vet, go test y las pruebas del disparo en cada PR y push a main
 docs/
   index.html              página de estado
   estilo.css              estilos (tema claro y oscuro, móvil)
   app.js                  lógica de la página (sin dependencias)
   datos/                  JSON que lee la página (los escribe el bot/conversor)
+disparador/               cron de Cloudflare Workers que lanza Comprobaciones por workflow_dispatch
 incidencias/
   _PLANTILLA.md           plantilla para publicar una incidencia o mantenimiento
 pruebas/
@@ -152,22 +153,23 @@ Reglas del motor:
 - Actions → General → Workflow permissions: basta con solo lectura. Cada workflow pide en su bloque `permissions:` lo que necesita (`contents: write` en `comprobaciones.yml`; `pages: write` e `id-token: write` para el despliegue), y eso vale aunque el valor por defecto sea solo lectura.
 - Pages → Build and deployment → Source: **GitHub Actions**.
 - Protección de `main`: PR con 1 aprobación y, antes de fusionar, el check `pruebas` en verde (Settings → Rules → Rulesets → `reglas` → Require status checks to pass → `pruebas`). El bot no escribe en `main`, así que no necesita excepción; la rama `data` no debe estar protegida.
-- GitHub App de la organización para el disparo de `Comprobaciones` (todavía sin crear): permiso de repositorio **Actions: Read and write**, instalada solo en `estado` y sin webhooks. Sus credenciales no van al repo: van como secretos del Worker que dispara.
+- GitHub App de la organización para el disparo de `Comprobaciones` (`mundoconan-estado-disparador`): permiso de repositorio **Actions: Read and write**, instalada solo en `estado` y sin webhooks. Sus credenciales no van al repo: van como secretos del Worker que dispara.
 - Actions debe poder crear y actualizar la rama `data` la primera vez (la crea el propio bot).
 
 ## Desarrollo local
 
-Requisitos: Go 1.26 y Git.
+Requisitos: Go 1.26, Node 24 y Git.
 
 ```bash
 go test ./...                 # pruebas automáticas
 go vet ./...
 gofmt -l .                    # debe salir vacío
 go run ./scripts/incidencias -check
+node --test disparador/worker.test.mjs   # pruebas del disparo (no tocan GitHub ni Cloudflare)
 go run ./scripts/comprobar -dir /tmp/estado   # ejecuta contra las webs reales sin hacer commit
 ```
 
-Las pruebas levantan servidores HTTP de mentira: no tocan ninguna web real. Para probar el camino del bot (commit y push a `data`) hace falta un remoto de prueba.
+Las pruebas levantan servidores HTTP de mentira: no tocan ninguna web real. Para probar el camino del bot (commit y push a `data`) hace falta un remoto de prueba. En Windows, con `core.autocrlf=true`, `gofmt -l` marca todos los ficheros por el retorno de carro; lo que vale es lo que corre en el CI.
 
 ## Equipo
 

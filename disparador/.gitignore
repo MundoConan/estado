@@ -1,0 +1,4 @@
+# Claves privadas de la GitHub App y carpetas de wrangler: nunca al repo.
+*.pem
+.wrangler/
+node_modules/
