@@ -12,11 +12,18 @@
   var UMBRAL_LENTA_MS = 3000;
   var GITHUB_INCIDENCIAS = 'https://github.com/MundoConan/estado/blob/main/incidencias/';
 
+  // Medidas de la gráfica: alto del dibujo y hueco para sus cifras del eje.
+  var ALTO_GRAFICA = 80;
+  var MARGEN_EJE_Y = 48;
+  var ANCHO_MINIMO_GRAFICA = 160;
+
   var elResumen = document.getElementById('resumen');
   var elSitios = document.getElementById('sitios');
   var elAviso = document.getElementById('aviso-datos');
   var elSeccionIncidencias = document.getElementById('seccion-incidencias');
   var elIncidencias = document.getElementById('incidencias');
+  var elSeccionGraficas = document.getElementById('seccion-graficas');
+  var elGraficas = document.getElementById('graficas');
   var elPanelError = document.getElementById('panel-error');
   var elErrorDetalle = document.getElementById('error-detalle');
   var elBotonReintentar = document.getElementById('boton-reintentar');
@@ -38,6 +45,11 @@
     rangos: new Map(),
     ultimaCarga: 0
   };
+
+  // Lo último pintado en cada caja: solo se reescribe cuando cambia, para no
+  // mover el foco ni repetir avisos en el refresco de cada 5 minutos.
+  var ultimoHtml = new WeakMap();
+  var claseResumenAnterior = null;
 
   var formatoNumero = new Intl.NumberFormat('es-ES');
   var formatoPorcentaje = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 });
@@ -84,6 +96,69 @@
   function fechaHoraTexto(iso) {
     var fecha = new Date(iso);
     return isNaN(fecha.getTime()) ? null : formatoFechaHora.format(fecha);
+  }
+
+  /* ---------- Piezas dibujadas ---------- */
+
+  var TACHA = '<path class="tacha" d="M5.5 5.5l9 9M14.5 5.5l-9 9"/>';
+  var NUCLEO = '<rect x="6" y="6" width="8" height="8" rx="2"/>';
+  var ICO_ENLACE = '<svg class="ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M6.5 3.5h6v6M12.5 3.5l-9 9"/></svg>';
+  var ICO_ABAJO = '<svg class="ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M8 3v10M3.5 8.5 8 13l4.5-4.5"/></svg>';
+  var ICO_AVISO = '<svg class="ico" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M10 3.2 17.8 17H2.2L10 3.2Z"/><path d="M10 9v4M10 15.6h.01"/></svg>';
+
+  // Casilla de 20: llena confirma o avisa, hueca no tiene datos, tachada cayó.
+  function svgCasilla(clase, tam, interior) {
+    return '<svg class="casilla' + (clase ? ' casilla--' + clase : '') + '" viewBox="0 0 20 20"' +
+      ' width="' + tam + '" height="' + tam + '" aria-hidden="true" focusable="false">' +
+      '<rect x="1" y="1" width="18" height="18" rx="3"/>' + (interior || '') + '</svg>';
+  }
+
+  function casillaEstado(clase) {
+    if (clase === 'ok') {
+      return svgCasilla('ok', 20);
+    }
+    if (clase === 'lenta') {
+      return svgCasilla('lenta', 20);
+    }
+    if (clase === 'caida') {
+      return svgCasilla('caida', 20, TACHA);
+    }
+    return svgCasilla('', 20);
+  }
+
+  function casillaIncidencia(estadoIncidencia) {
+    if (estadoIncidencia === 'en_curso') {
+      return svgCasilla('caida', 20, TACHA);
+    }
+    if (estadoIncidencia === 'programado') {
+      return svgCasilla('programada', 20, NUCLEO);
+    }
+    if (estadoIncidencia === 'resuelto') {
+      return svgCasilla('ok', 20);
+    }
+    return svgCasilla('', 20);
+  }
+
+  function enlaceExterno(clase, href, texto) {
+    return '<a' + (clase ? ' class="' + clase + '"' : '') + ' href="' + escapar(href) +
+      '" target="_blank" rel="noopener noreferrer">' + texto + ICO_ENLACE + '</a>';
+  }
+
+  function pintarSiCambia(el, html, despues) {
+    if (ultimoHtml.get(el) === html) {
+      return false;
+    }
+    ultimoHtml.set(el, html);
+    el.innerHTML = html;
+    if (despues) {
+      despues();
+    }
+    return true;
+  }
+
+  function vaciar(el) {
+    ultimoHtml.set(el, '');
+    el.innerHTML = '';
   }
 
   /* ---------- Datos ---------- */
@@ -175,23 +250,42 @@
 
   /* ---------- Resumen ---------- */
 
+  // Incidencias en curso, primero las que tocan a una web caída, luego a una
+  // lenta, y dentro de cada grupo la más reciente.
+  function incidenciasEnCurso(datos, caidas, lentas) {
+    var lista = datos && Array.isArray(datos.incidencias) ? datos.incidencias : [];
+
+    function toca(incidencia, sitios) {
+      var webs = Array.isArray(incidencia.webs) ? incidencia.webs : [];
+      if (!webs.length || webs.indexOf('todas') !== -1) {
+        return sitios.length > 0;
+      }
+      return sitios.some(function (s) { return webs.indexOf(s.id) !== -1; });
+    }
+
+    function prioridad(incidencia) {
+      return toca(incidencia, caidas) ? 2 : (toca(incidencia, lentas) ? 1 : 0);
+    }
+
+    return lista.filter(function (i) { return i && i.estado === 'en_curso'; }).sort(function (a, b) {
+      return (prioridad(b) - prioridad(a)) || (new Date(b.inicio) - new Date(a.inicio));
+    });
+  }
+
   function renderResumen(actual) {
     var sitios = Array.isArray(actual.sitios) ? actual.sitios : [];
     var caidas = sitios.filter(function (s) { return s.estado === 'caida'; });
     var lentas = sitios.filter(function (s) { return s.estado === 'lenta'; });
     var clase;
-    var icono;
     var titulo;
     var detalle;
 
     if (!sitios.length) {
       clase = 'neutro';
-      icono = 'ℹ️';
       titulo = 'Todavía no hay webs configuradas';
       detalle = 'En cuanto haya webs en sitios.json, aparecerán aquí.';
     } else if (caidas.length) {
       clase = 'caida';
-      icono = '🔴';
       titulo = caidas.length + ' ' + plural(caidas.length, 'web caída', 'webs caídas');
       detalle = 'Caídas: ' + caidas.map(function (s) { return s.nombre; }).join(', ') + '.';
       if (lentas.length) {
@@ -199,22 +293,40 @@
       }
     } else if (lentas.length) {
       clase = 'lenta';
-      icono = '🟡';
       titulo = lentas.length + ' ' + plural(lentas.length, 'web va lenta', 'webs van lentas');
       detalle = 'Lentas: ' + lentas.map(function (s) { return s.nombre; }).join(', ') + '. El resto funciona correctamente.';
     } else {
       clase = 'ok';
-      icono = '🟢';
       titulo = 'Todo funciona correctamente';
       detalle = sitios.length + ' ' + plural(sitios.length, 'web comprobada', 'webs comprobadas') + '.';
     }
 
+    var enCurso = incidenciasEnCurso(estado.incidencias, caidas, lentas);
+    var incidencia = '';
+    if (enCurso.length) {
+      incidencia = '<p class="placa-incidencia"><span class="placa-etiqueta">En curso</span>' +
+        '<a href="#incidencia-' + escapar(enCurso[0].id) + '">' + escapar(enCurso[0].titulo) + ICO_ABAJO + '</a>';
+      if (enCurso.length > 1) {
+        incidencia += '<a class="placa-mas" href="#seccion-incidencias">y ' + (enCurso.length - 1) + ' más</a>';
+      }
+      incidencia += '</p>';
+    }
+
+    var html =
+      '<svg class="casilla-grande" viewBox="0 0 44 44" width="44" height="44" aria-hidden="true" focusable="false">' +
+        '<rect x="2" y="2" width="40" height="40" rx="6"/>' +
+        (clase === 'caida' ? '<path class="tacha" pathLength="1" d="M12.5 12.5l19 19M31.5 12.5l-19 19"/>' : '') +
+      '</svg>' +
+      '<h2 class="placa-veredicto">' + escapar(titulo) + '</h2>' +
+      '<p class="placa-detalle">' + escapar(detalle) + '</p>' +
+      incidencia;
+
+    var cambio = pintarSiCambia(elResumen, html);
     elResumen.hidden = false;
-    elResumen.className = 'resumen resumen--' + clase;
+    elResumen.className = 'placa placa--' + clase +
+      ((cambio && claseResumenAnterior !== null && clase === 'caida') ? ' placa--tachar' : '');
     elResumen.setAttribute('aria-busy', 'false');
-    elResumen.innerHTML =
-      '<span class="resumen-icono" aria-hidden="true">' + icono + '</span>' +
-      '<div><h2>' + escapar(titulo) + '</h2><p>' + escapar(detalle) + '</p></div>';
+    claseResumenAnterior = clase;
   }
 
   function renderActualizado(actual, referencia) {
@@ -236,40 +348,53 @@
     var antiguedad = Date.now() - fecha.getTime();
     if (antiguedad > AVISO_DESACTUALIZADO_MS) {
       var horas = Math.floor(antiguedad / 3600000);
-      elAviso.hidden = false;
-      elAviso.textContent = '⚠️ Los datos tienen más de hora y media (' +
+      pintarSiCambia(elAviso, ICO_AVISO + '<span>' + escapar('Los datos tienen más de hora y media (' +
         (horas >= 1 ? 'hace ' + horas + ' h' : 'más de 90 minutos') +
-        '). Puede que las comprobaciones se hayan detenido.';
+        '). Puede que las comprobaciones se hayan detenido.') + '</span>');
+      elAviso.hidden = false;
     } else {
       elAviso.hidden = true;
     }
   }
 
-  /* ---------- Tarjetas de sitio ---------- */
+  /* ---------- Tabla de webs ---------- */
 
   function infoEstado(estadoSitio) {
     if (estadoSitio === 'ok') {
-      return { texto: 'Funciona', emoji: '🟢', clase: 'ok' };
+      return { texto: 'Funciona', clase: 'ok' };
     }
     if (estadoSitio === 'lenta') {
-      return { texto: 'Lenta', emoji: '🟡', clase: 'lenta' };
+      return { texto: 'Lenta', clase: 'lenta' };
     }
     if (estadoSitio === 'caida') {
-      return { texto: 'Caída', emoji: '🔴', clase: 'caida' };
+      return { texto: 'Caída', clase: 'caida' };
     }
-    return { texto: 'Desconocido', emoji: '⚪', clase: 'neutro' };
+    return { texto: 'Desconocido', clase: 'neutro' };
   }
 
-  function segmentosHistorial(ventana) {
-    return ventana.map(function (d) {
+  function riel(ventana, nombre, pctTexto) {
+    var dias = ventana.map(function (d) {
       var clase = d.dia ? claseDia(d.dia) : 'sin';
       var pct = d.porcentaje === null ? 'sin datos' : formatearPct(d.porcentaje);
       return '<span class="dia dia--' + clase + '" data-fecha="' + escapar(d.clave) +
         '" data-pct="' + escapar(pct) + '"></span>';
     }).join('');
+    return '<div class="riel" role="img" aria-label="' +
+      escapar('Historial de 90 días de ' + nombre + ': ' + pctTexto + ' de tiempo funcionando') + '">' +
+      dias + '</div>' +
+      '<div class="riel-pie" aria-hidden="true"><span>hace 90 días</span><span>hoy</span></div>';
   }
 
-  function tarjetaSitio(sitio, historial, referencia) {
+  function leyenda() {
+    return '<ul class="leyenda" aria-label="Leyenda del estado y del historial de 90 días">' +
+      '<li>' + svgCasilla('ok', 16) + 'Funciona</li>' +
+      '<li>' + svgCasilla('lenta', 16) + 'Lenta</li>' +
+      '<li>' + svgCasilla('caida', 16, TACHA) + 'Caída</li>' +
+      '<li>' + svgCasilla('', 16) + 'Sin datos</li>' +
+    '</ul>';
+  }
+
+  function filaSitio(sitio, historial, referencia) {
     var info = infoEstado(sitio.estado);
     var ventana = ventanaHistorial(historial, sitio.id, referencia);
     var pct = porcentajeVentana(ventana);
@@ -277,60 +402,55 @@
     var tiempo = typeof sitio.tiempo_ms === 'number' && isFinite(sitio.tiempo_ms)
       ? formatearMs(sitio.tiempo_ms) + ' ms'
       : 'sin respuesta';
-    var rango = estado.rangos.get(sitio.id) || 24;
-    var cert = '';
+
+    var fila =
+      '<tr class="fila" data-id="' + escapar(sitio.id) + '" data-estado="' + escapar(sitio.estado) + '">' +
+        '<th scope="row" class="celda-web">' + enlaceExterno('web', sitio.url, escapar(sitio.nombre)) + '</th>' +
+        '<td class="celda-estado"><span class="estado">' + casillaEstado(info.clase) + info.texto + '</span></td>' +
+        '<td class="cifra cifra--tiempo"><span class="cifra-etiqueta">Tiempo de respuesta: </span><strong>' + escapar(tiempo) + '</strong></td>' +
+        '<td class="cifra cifra--pct"><span class="cifra-etiqueta">Últimos 90 días: </span><strong>' + escapar(pctTexto) + '</strong></td>' +
+        '<td class="celda-riel">' + riel(ventana, sitio.nombre, pctTexto) + '</td>' +
+      '</tr>';
 
     if (sitio.aviso_certificado && typeof sitio.dias_certificado === 'number') {
-      cert = '<p class="aviso-certificado">⚠️ El certificado HTTPS caduca en ' +
-        sitio.dias_certificado + ' ' + plural(sitio.dias_certificado, 'día', 'días') + '.</p>';
+      fila += '<tr class="fila fila--aviso"><td colspan="5"><p class="aviso-fila">' + ICO_AVISO +
+        '<span>El certificado HTTPS caduca en ' + sitio.dias_certificado + ' ' +
+        plural(sitio.dias_certificado, 'día', 'días') + '.</span></p></td></tr>';
     }
-
-    return '<article class="sitio" data-id="' + escapar(sitio.id) + '" data-estado="' + escapar(sitio.estado) + '">' +
-      '<div class="sitio-cabecera">' +
-        '<h3><a href="' + escapar(sitio.url) + '" target="_blank" rel="noopener noreferrer">' + escapar(sitio.nombre) + '</a></h3>' +
-        '<span class="pastilla pastilla--' + info.clase + '"><span aria-hidden="true">' + info.emoji + '</span> ' + info.texto + '</span>' +
-      '</div>' +
-      '<p class="sitio-datos">' +
-        '<span>Tiempo de respuesta: <strong>' + escapar(tiempo) + '</strong></span>' +
-        '<span>Últimos 90 días: <strong>' + escapar(pctTexto) + '</strong></span>' +
-      '</p>' +
-      cert +
-      '<div class="historial">' +
-        '<div class="barra" role="img" aria-label="Historial de 90 días de ' + escapar(sitio.nombre) + ': ' + escapar(pctTexto) + ' de tiempo funcionando">' +
-          segmentosHistorial(ventana) +
-        '</div>' +
-        '<div class="historial-pie"><span>hace 90 días</span><span>hoy</span></div>' +
-      '</div>' +
-      '<figure class="grafica">' +
-        '<div class="grafica-cabecera">' +
-          '<figcaption>Tiempo de respuesta</figcaption>' +
-          '<div class="rangos" role="group" aria-label="Rango de la gráfica de ' + escapar(sitio.nombre) + '">' +
-            '<button type="button" class="rango" data-rango="24" aria-pressed="' + (rango === 24) + '">24 h</button>' +
-            '<button type="button" class="rango" data-rango="168" aria-pressed="' + (rango === 168) + '">7 días</button>' +
-          '</div>' +
-        '</div>' +
-        '<div class="grafica-lienzo" data-grafica="' + escapar(sitio.id) + '">' +
-          graficaSVG(historial, sitio.id, sitio.nombre, referencia, rango) +
-        '</div>' +
-      '</figure>' +
-    '</article>';
+    return fila;
   }
 
   function renderSitios(actual, historial) {
     var referencia = fechaReferencia(actual);
     var sitios = Array.isArray(actual.sitios) ? actual.sitios : [];
     if (!sitios.length) {
-      elSitios.innerHTML = '<p class="vacio">Todavía no hay webs configuradas. Se añaden en <code>sitios.json</code>.</p>';
+      pintarSiCambia(elSitios, '<p class="vacio">Todavía no hay webs configuradas. Se añaden en <code>sitios.json</code>.</p>');
       return;
     }
-    elSitios.innerHTML = sitios.map(function (sitio) {
-      return tarjetaSitio(sitio, historial, referencia);
-    }).join('');
+
+    var html =
+      '<table class="tabla">' +
+        '<caption class="visualmente-oculto">Estado, tiempo de respuesta e historial de los últimos 90 días de cada web</caption>' +
+        '<colgroup><col class="col-web"><col class="col-estado"><col class="col-tiempo"><col class="col-pct"><col></colgroup>' +
+        '<thead class="tabla-cabecera"><tr>' +
+          '<th scope="col" class="celda-web">Web</th>' +
+          '<th scope="col" class="celda-estado">Estado</th>' +
+          '<th scope="col" class="cifra">Tiempo de<br>respuesta</th>' +
+          '<th scope="col" class="cifra">Últimos<br>90 días</th>' +
+          '<th scope="col" class="celda-riel"><span class="riel-extremos"><span>hace 90 días</span><span>hoy</span></span></th>' +
+        '</tr></thead>' +
+        '<tbody>' + sitios.map(function (sitio) {
+          return filaSitio(sitio, historial, referencia);
+        }).join('') + '</tbody>' +
+      '</table>' +
+      leyenda();
+
+    pintarSiCambia(elSitios, html);
   }
 
-  /* ---------- Gráfica SVG ---------- */
+  /* ---------- Gráfica de tiempo de respuesta ---------- */
 
-  function graficaSVG(historial, id, nombre, referencia, horas) {
+  function puntosGrafica(historial, id, referencia, horas) {
     var dias = diasDe(historial, id);
     var fin = referencia.getTime();
     var inicio = fin - horas * 3600000;
@@ -359,26 +479,51 @@
     });
 
     puntos.sort(function (a, b) { return a.instante - b.instante; });
+    return puntos;
+  }
+
+  // El dibujo se genera con el ancho real de su hueco, para que las cifras
+  // de los ejes queden en el mismo cuerpo de letra que el resto de la página.
+  function pintarGrafica(lienzo, id, nombre, horas, forzar) {
+    var referencia = fechaReferencia(estado.actual);
+    var puntos = puntosGrafica(estado.historial, id, referencia, horas);
+
     if (!puntos.length) {
-      return '<p class="grafica-vacia">Todavía no hay datos de tiempo de respuesta en este rango.</p>';
+      if (forzar || lienzo.getAttribute('data-vacia') !== '1') {
+        lienzo.innerHTML = '<p class="grafica-vacia">Todavía no hay datos de tiempo de respuesta en este rango.</p>';
+        lienzo.setAttribute('data-vacia', '1');
+      }
+      return;
     }
 
-    // El viewBox es pequeño a propósito: así el texto se lee en tarjetas
-    // estrechas sin tener que ampliar la gráfica.
-    var ancho = 320;
-    var alto = 140;
-    var margenIzq = 34;
-    var margenDer = 8;
-    var margenSup = 10;
-    var margenInf = 20;
+    var ancho = lienzo.clientWidth - MARGEN_EJE_Y;
+    if (!(ancho >= ANCHO_MINIMO_GRAFICA)) {
+      // El hueco aún no tiene medidas (pestaña oculta): se repinta al volver.
+      ancho = ANCHO_MINIMO_GRAFICA * 3;
+      lienzo.setAttribute('data-repintar', '1');
+    } else {
+      lienzo.removeAttribute('data-repintar');
+    }
+    if (!forzar && lienzo.getAttribute('data-vacia') !== '1' &&
+        lienzo.getAttribute('data-ancho') === String(ancho) &&
+        lienzo.getAttribute('data-rango') === String(horas)) {
+      return;
+    }
+    lienzo.removeAttribute('data-vacia');
+    lienzo.setAttribute('data-ancho', String(ancho));
+    lienzo.setAttribute('data-rango', String(horas));
+
+    var fin = referencia.getTime();
+    var inicio = fin - horas * 3600000;
+    var alto = ALTO_GRAFICA;
     var maximo = Math.max.apply(null, puntos.map(function (p) { return p.valor; }));
     var tope = Math.max(4000, Math.ceil((maximo * 1.15) / 1000) * 1000);
 
     function x(instante) {
-      return margenIzq + ((instante - inicio) / (fin - inicio)) * (ancho - margenIzq - margenDer);
+      return ((instante - inicio) / (fin - inicio)) * ancho;
     }
     function y(valor) {
-      return margenSup + (1 - valor / tope) * (alto - margenSup - margenInf);
+      return (1 - valor / tope) * alto;
     }
 
     var trazos = [];
@@ -390,27 +535,96 @@
     });
 
     var puntosSVG = puntos.length <= 60 ? puntos.map(function (p) {
-      return '<circle class="punto" cx="' + x(p.instante).toFixed(1) + '" cy="' + y(p.valor).toFixed(1) + '" r="2.4"></circle>';
+      return '<circle class="punto" cx="' + x(p.instante).toFixed(1) + '" cy="' + y(p.valor).toFixed(1) + '" r="2.6"></circle>';
     }).join('') : '';
 
     var formatoEje = horas <= 24 ? formatoDiaHoraCorto : formatoDiaCorto;
-    var etiquetaInicio = formatoEje.format(new Date(inicio));
-    var etiquetaFin = formatoEje.format(new Date(fin));
+    var yUmbral = y(UMBRAL_LENTA_MS).toFixed(1);
+    var yBase = alto - 0.5;
 
-    return '<svg viewBox="0 0 ' + ancho + ' ' + alto + '" role="img" aria-label="' +
-      escapar('Gráfica del tiempo de respuesta de ' + nombre + ' en las últimas ' +
-        (horas === 24 ? '24 horas' : '7 días') + '. La línea discontinua marca los 3 segundos.') + '">' +
-      '<line class="rejilla" x1="' + margenIzq + '" y1="' + y(tope) + '" x2="' + (ancho - margenDer) + '" y2="' + y(tope) + '"></line>' +
-      '<line class="rejilla" x1="' + margenIzq + '" y1="' + y(0) + '" x2="' + (ancho - margenDer) + '" y2="' + y(0) + '"></line>' +
-      '<line class="umbral" x1="' + margenIzq + '" y1="' + y(UMBRAL_LENTA_MS) + '" x2="' + (ancho - margenDer) + '" y2="' + y(UMBRAL_LENTA_MS) + '"></line>' +
-      '<text x="' + (margenIzq - 6) + '" y="' + (y(tope) + 3) + '" text-anchor="end">' + (tope / 1000) + ' s</text>' +
-      '<text x="' + (margenIzq - 6) + '" y="' + (y(UMBRAL_LENTA_MS) + 3) + '" text-anchor="end">3 s</text>' +
-      '<text x="' + (margenIzq - 6) + '" y="' + (y(0) + 3) + '" text-anchor="end">0</text>' +
-      '<path class="linea" d="' + trazos.join(' ') + '"></path>' +
-      puntosSVG +
-      '<text x="' + margenIzq + '" y="' + (alto - 6) + '" text-anchor="start">' + escapar(etiquetaInicio) + '</text>' +
-      '<text x="' + (ancho - margenDer) + '" y="' + (alto - 6) + '" text-anchor="end">' + escapar(etiquetaFin) + '</text>' +
-    '</svg>';
+    lienzo.innerHTML =
+      '<div class="grafica">' +
+        '<div class="eje-y" aria-hidden="true">' +
+          '<span class="eje" style="top:.5px">' + (tope / 1000) + ' s</span>' +
+          '<span class="eje" style="top:' + yUmbral + 'px">3 s</span>' +
+          // Sin etiqueta «0»: pegada a la línea base chocaba con la primera
+          // fecha del eje horizontal y con el origen de la línea.
+        '</div>' +
+        '<svg class="trazo" viewBox="0 0 ' + ancho + ' ' + alto + '" role="img" aria-label="' +
+          escapar('Gráfica del tiempo de respuesta de ' + nombre + ' en las últimas ' +
+            (horas === 24 ? '24 horas' : '7 días') + '. La línea discontinua marca los 3 segundos.') + '">' +
+          '<line class="rejilla" x1="0" y1="0.5" x2="' + ancho + '" y2="0.5"></line>' +
+          '<line class="rejilla rejilla--base" x1="0" y1="' + yBase + '" x2="' + ancho + '" y2="' + yBase + '"></line>' +
+          '<line class="umbral" x1="0" y1="' + yUmbral + '" x2="' + ancho + '" y2="' + yUmbral + '"></line>' +
+          '<path class="linea" d="' + trazos.join(' ') + '"></path>' +
+          puntosSVG +
+        '</svg>' +
+        '<div class="eje-x" aria-hidden="true">' +
+          '<span class="eje">' + escapar(formatoEje.format(new Date(inicio))) + '</span>' +
+          '<span class="eje">' + escapar(formatoEje.format(new Date(fin))) + '</span>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function pintarFilaGrafica(fila, forzar) {
+    var lienzo = fila.querySelector('[data-grafica]');
+    if (!lienzo || !estado.actual) {
+      return;
+    }
+    var id = fila.getAttribute('data-id');
+    pintarGrafica(lienzo, id, fila.getAttribute('data-nombre'), estado.rangos.get(id) || 24, forzar);
+  }
+
+  function repintarGraficas() {
+    if (elSeccionGraficas.hidden) {
+      return;
+    }
+    elGraficas.querySelectorAll('.fila-grafica').forEach(function (fila) {
+      var lienzo = fila.querySelector('[data-grafica]');
+      // Solo las que se dibujaron sin medidas o cuyo hueco cambió de ancho.
+      if (lienzo && (lienzo.hasAttribute('data-repintar') ||
+          (lienzo.clientWidth > 0 && lienzo.getAttribute('data-ancho') !== String(lienzo.clientWidth - MARGEN_EJE_Y)))) {
+        pintarFilaGrafica(fila, false);
+      }
+    });
+  }
+
+  function renderGraficas(actual) {
+    var sitios = Array.isArray(actual.sitios) ? actual.sitios : [];
+    if (!sitios.length) {
+      elSeccionGraficas.hidden = true;
+      vaciar(elGraficas);
+      return;
+    }
+
+    var html =
+      '<table class="tabla tabla--graficas">' +
+        '<caption class="visualmente-oculto">Gráfica del tiempo de respuesta de cada web en las últimas 24 horas o en los últimos 7 días</caption>' +
+        '<colgroup><col class="col-web"><col class="col-rango"><col></colgroup>' +
+        '<thead class="tabla-cabecera"><tr>' +
+          '<th scope="col" class="celda-web">Web</th>' +
+          '<th scope="col" class="celda-rango">Rango</th>' +
+          '<th scope="col" class="celda-grafica">Tiempo de respuesta</th>' +
+        '</tr></thead>' +
+        '<tbody>' + sitios.map(function (sitio) {
+          var rango = estado.rangos.get(sitio.id) || 24;
+          return '<tr class="fila-grafica" data-id="' + escapar(sitio.id) + '" data-nombre="' + escapar(sitio.nombre) + '">' +
+            '<th scope="row" class="celda-web">' + enlaceExterno('web', sitio.url, escapar(sitio.nombre)) + '</th>' +
+            '<td class="celda-rango"><div class="rangos" role="group" aria-label="' + escapar('Rango de la gráfica de ' + sitio.nombre) + '">' +
+              '<button type="button" class="rango" data-rango="24" aria-pressed="' + (rango === 24) + '">24 h</button>' +
+              '<button type="button" class="rango" data-rango="168" aria-pressed="' + (rango === 168) + '">7 días</button>' +
+            '</div></td>' +
+            '<td class="celda-grafica"><div class="lienzo" data-grafica="' + escapar(sitio.id) + '"></div></td>' +
+          '</tr>';
+        }).join('') + '</tbody>' +
+      '</table>';
+
+    elSeccionGraficas.hidden = false;
+    pintarSiCambia(elGraficas, html, function () {
+      elGraficas.querySelectorAll('.fila-grafica').forEach(function (fila) {
+        pintarFilaGrafica(fila, true);
+      });
+    });
   }
 
   /* ---------- Incidencias ---------- */
@@ -436,21 +650,66 @@
     return webs.map(function (w) { return nombres.get(w) || w; }).join(', ');
   }
 
+  // El conversor escribe el texto de la incidencia y, debajo, un renglón
+  // «Actualizaciones» seguido de líneas «- fecha: novedad». Si el texto no
+  // sigue esa forma, se muestra entero tal cual llega.
+  function repartirTexto(texto) {
+    var lineas = String(texto == null ? '' : texto).split(/\r?\n/);
+    var corte = -1;
+    for (var i = 1; i < lineas.length; i++) {
+      if (/^(##\s*)?actualizaciones\s*$/i.test(lineas[i].trim())) {
+        corte = i;
+        break;
+      }
+    }
+    if (corte < 1) {
+      return { texto: texto, actualizaciones: null };
+    }
+
+    var principal = lineas.slice(0, corte).join('\n').trim();
+    var lista = [];
+    for (i = corte + 1; i < lineas.length; i++) {
+      var linea = lineas[i].trim();
+      if (!linea) {
+        continue;
+      }
+      var partida = /^[-*•]\s+(.*)$/.exec(linea);
+      if (!partida) {
+        return { texto: texto, actualizaciones: null };
+      }
+      lista.push(partida[1]);
+    }
+
+    if (!principal || !lista.length) {
+      return { texto: texto, actualizaciones: null };
+    }
+    return { texto: principal, actualizaciones: lista };
+  }
+
   function tarjetaIncidencia(incidencia, sitios) {
     var tipo = incidencia.tipo === 'mantenimiento' ? 'Mantenimiento' : 'Incidencia';
     var inicio = fechaHoraTexto(incidencia.inicio);
     var fin = incidencia.fin ? fechaHoraTexto(incidencia.fin) : null;
     var fechas = !inicio ? 'Fecha por confirmar' : (fin ? inicio + ' – ' + fin : 'Desde ' + inicio);
     var enlace = GITHUB_INCIDENCIAS + encodeURIComponent(incidencia.id) + '.md';
+    var partes = repartirTexto(incidencia.texto);
 
-    return '<article class="incidencia incidencia--' + escapar(incidencia.estado) + '">' +
-      '<div class="incidencia-cabecera">' +
-        '<span class="etiqueta etiqueta--' + escapar(incidencia.tipo) + '">' + tipo + '</span>' +
-        '<span class="etiqueta etiqueta--' + escapar(incidencia.estado) + '">' + etiquetaEstado(incidencia.estado) + '</span>' +
+    return '<article class="incidencia" id="incidencia-' + escapar(incidencia.id) + '" tabindex="-1">' +
+      casillaIncidencia(incidencia.estado) +
+      '<div class="incidencia-cuerpo">' +
+        '<div class="incidencia-cabecera">' +
+          '<h4>' + enlaceExterno('', enlace, escapar(incidencia.titulo)) + '</h4>' +
+          '<p class="etiquetas"><span class="etiqueta">' + tipo + '</span>' +
+            '<span class="etiqueta">' + etiquetaEstado(incidencia.estado) + '</span></p>' +
+        '</div>' +
+        '<p class="incidencia-meta">' + escapar(fechas) + ' · ' + escapar(websTexto(incidencia.webs, sitios)) + '</p>' +
+        '<p class="incidencia-texto">' + escapar(partes.texto) + '</p>' +
+        (partes.actualizaciones
+          ? '<div class="actualizaciones"><p class="actualizaciones-titulo">Actualizaciones</p><ul>' +
+              partes.actualizaciones.map(function (a) { return '<li>' + escapar(a) + '</li>'; }).join('') +
+            '</ul></div>'
+          : '') +
       '</div>' +
-      '<h4><a href="' + escapar(enlace) + '" target="_blank" rel="noopener noreferrer">' + escapar(incidencia.titulo) + '</a></h4>' +
-      '<p class="incidencia-meta">' + escapar(fechas) + ' · ' + escapar(websTexto(incidencia.webs, sitios)) + '</p>' +
-      '<p class="incidencia-texto">' + escapar(incidencia.texto) + '</p>' +
     '</article>';
   }
 
@@ -458,13 +717,13 @@
     elSeccionIncidencias.hidden = false;
 
     if (!datos) {
-      elIncidencias.innerHTML = '<p class="vacio">No se han podido cargar las incidencias.</p>';
+      pintarSiCambia(elIncidencias, '<p class="vacio">No se han podido cargar las incidencias.</p>');
       return;
     }
 
     var lista = Array.isArray(datos.incidencias) ? datos.incidencias.slice() : [];
     if (!lista.length) {
-      elIncidencias.innerHTML = '<p class="vacio">No hay incidencias ni mantenimientos registrados.</p>';
+      pintarSiCambia(elIncidencias, '<p class="vacio">No hay incidencias ni mantenimientos registrados.</p>');
       return;
     }
 
@@ -473,17 +732,15 @@
     }
 
     var grupos = [
-      { titulo: 'En curso', clase: 'en_curso', elementos: lista.filter(function (i) { return i.estado === 'en_curso'; }).sort(porFecha) },
-      { titulo: 'Programadas', clase: 'programado', elementos: lista.filter(function (i) { return i.estado === 'programado'; }).sort(function (a, b) { return new Date(a.inicio) - new Date(b.inicio); }) },
-      { titulo: 'Resueltas recientes', clase: 'resuelto', elementos: lista.filter(function (i) { return i.estado === 'resuelto'; }).sort(porFecha).slice(0, 5) }
+      { titulo: 'En curso', elementos: lista.filter(function (i) { return i.estado === 'en_curso'; }).sort(porFecha) },
+      { titulo: 'Programadas', elementos: lista.filter(function (i) { return i.estado === 'programado'; }).sort(function (a, b) { return new Date(a.inicio) - new Date(b.inicio); }) },
+      { titulo: 'Resueltas recientes', elementos: lista.filter(function (i) { return i.estado === 'resuelto'; }).sort(porFecha).slice(0, 5) }
     ];
 
-    elIncidencias.innerHTML = grupos.filter(function (g) { return g.elementos.length; }).map(function (grupo) {
-      return '<div class="grupo-incidencias">' +
-        '<h3>' + grupo.titulo + '</h3>' +
-        '<div class="incidencias">' + grupo.elementos.map(function (i) { return tarjetaIncidencia(i, sitios); }).join('') + '</div>' +
-      '</div>';
-    }).join('');
+    pintarSiCambia(elIncidencias, grupos.filter(function (g) { return g.elementos.length; }).map(function (grupo) {
+      return '<h3 class="grupo">' + grupo.titulo + '</h3>' +
+        grupo.elementos.map(function (i) { return tarjetaIncidencia(i, sitios); }).join('');
+    }).join(''));
   }
 
   /* ---------- Carga y refresco ---------- */
@@ -493,8 +750,10 @@
       console.error(error);
     }
     elResumen.hidden = true;
-    elSitios.innerHTML = '';
+    vaciar(elSitios);
     elSeccionIncidencias.hidden = true;
+    elSeccionGraficas.hidden = true;
+    vaciar(elGraficas);
     elAviso.hidden = true;
     elPanelError.hidden = false;
     elErrorDetalle.textContent = 'No se ha podido leer el estado de las webs. Revisa la conexión o inténtalo de nuevo en unos minutos.';
@@ -507,6 +766,7 @@
     renderActualizado(actual, fechaReferencia(actual));
     renderSitios(actual, estado.historial);
     renderIncidencias(estado.incidencias, actual.sitios);
+    renderGraficas(actual);
   }
 
   function cargar() {
@@ -526,8 +786,8 @@
       renderizar();
     }).catch(function (error) {
       if (estado.actual) {
+        pintarSiCambia(elAviso, ICO_AVISO + '<span>No se ha podido actualizar el estado. Se reintentará en unos minutos.</span>');
         elAviso.hidden = false;
-        elAviso.textContent = '⚠️ No se ha podido actualizar el estado. Se reintentará en unos minutos.';
       } else {
         mostrarError(error);
       }
@@ -539,32 +799,26 @@
     cargar();
   });
 
-  elSitios.addEventListener('click', function (evento) {
+  /* ---------- Rango de la gráfica ---------- */
+
+  elGraficas.addEventListener('click', function (evento) {
     var boton = evento.target.closest('.rango');
     if (!boton) {
       return;
     }
-    var tarjeta = boton.closest('.sitio');
-    if (!tarjeta) {
+    var fila = boton.closest('.fila-grafica');
+    if (!fila) {
       return;
     }
-    var id = tarjeta.getAttribute('data-id');
+    var id = fila.getAttribute('data-id');
     var rango = Number(boton.getAttribute('data-rango'));
     estado.rangos.set(id, rango);
 
-    tarjeta.querySelectorAll('.rango').forEach(function (b) {
+    fila.querySelectorAll('.rango').forEach(function (b) {
       b.setAttribute('aria-pressed', String(Number(b.getAttribute('data-rango')) === rango));
     });
 
-    var lienzo = tarjeta.querySelector('[data-grafica]');
-    if (lienzo && estado.actual) {
-      var nombre = '';
-      var enlace = tarjeta.querySelector('.sitio-cabecera h3 a');
-      if (enlace) {
-        nombre = enlace.textContent;
-      }
-      lienzo.innerHTML = graficaSVG(estado.historial, id, nombre, fechaReferencia(estado.actual), rango);
-    }
+    pintarFilaGrafica(fila, true);
   });
 
   /* ---------- Tooltip del historial ---------- */
@@ -598,7 +852,6 @@
     }
   });
   window.addEventListener('scroll', ocultarTooltip, { passive: true });
-  window.addEventListener('resize', ocultarTooltip);
 
   /* ---------- Tema ---------- */
 
@@ -613,11 +866,26 @@
     return window.matchMedia('(prefers-color-scheme: dark)').matches;
   }
 
+  // El color de la barra del navegador sigue el tema elegido; sin elección,
+  // cada pieza se entrega solo a su tema del sistema, como está escrita.
+  function fijarThemeColor(tema) {
+    var metas = document.querySelectorAll('meta[name="theme-color"]');
+    for (var i = 0; i < metas.length; i++) {
+      var claro = metas[i].getAttribute('content') === '#f4f6fb';
+      if (tema === 'claro' || tema === 'oscuro') {
+        metas[i].media = (tema === 'claro') === claro ? 'all' : 'not all';
+      } else {
+        metas[i].media = claro ? '(prefers-color-scheme: light)' : '(prefers-color-scheme: dark)';
+      }
+    }
+  }
+
   function actualizarBotonTema() {
     var oscuro = temaEsOscuro();
-    elBotonTema.textContent = oscuro ? '☀️' : '🌙';
-    elBotonTema.setAttribute('aria-label', oscuro ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro');
-    elBotonTema.title = oscuro ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro';
+    var texto = oscuro ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro';
+    elBotonTema.setAttribute('aria-label', texto);
+    elBotonTema.title = texto;
+    fijarThemeColor(document.documentElement.getAttribute('data-tema'));
   }
 
   elBotonTema.addEventListener('click', function () {
@@ -630,7 +898,12 @@
   });
 
   if (window.matchMedia) {
-    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', actualizarBotonTema);
+    var consultaOscuro = window.matchMedia('(prefers-color-scheme: dark)');
+    if (consultaOscuro.addEventListener) {
+      consultaOscuro.addEventListener('change', actualizarBotonTema);
+    } else if (consultaOscuro.addListener) {
+      consultaOscuro.addListener(actualizarBotonTema);
+    }
   }
 
   /* ---------- Arranque ---------- */
@@ -642,9 +915,20 @@
       cargar();
     }
   }, INTERVALO_MS);
+
+  var avisoRedimension = 0;
+  window.addEventListener('resize', function () {
+    ocultarTooltip();
+    window.clearTimeout(avisoRedimension);
+    avisoRedimension = window.setTimeout(repintarGraficas, 150);
+  });
+
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden && Date.now() - estado.ultimaCarga > INTERVALO_MS) {
-      cargar();
+    if (!document.hidden) {
+      repintarGraficas();
+      if (Date.now() - estado.ultimaCarga > INTERVALO_MS) {
+        cargar();
+      }
     }
   });
 })();
