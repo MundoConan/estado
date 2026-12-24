@@ -1,6 +1,6 @@
 # Estado de MundoConan
 
-Página de estado de las webs públicas de MundoConan, al estilo de GitHub o Discord: resumen general, estado de cada web, historial de 90 días, gráfica de tiempos de respuesta e incidencias.
+Página de estado de las webs públicas de MundoConan, con el estilo «El horario de bolsillo» (un solo cuerpo de letra y el estado dicho con marcas en casillas fijas: llena hay datos, hueca no los hay, verde confirma, carmesí tacha): resumen general, estado de cada web, historial de 90 días, gráfica de tiempos de respuesta e incidencias.
 
 - URL final: `https://estado.mundoconan.com`
 - URL provisional de GitHub Pages: `https://mundoconan.github.io/estado/`
@@ -45,7 +45,8 @@ pruebas/
 scripts/
   comprobar/              comprobador de webs en Go (solo librería estándar)
   incidencias/            conversor de Markdown a JSON
-sitios.json               webs vigiladas y umbrales
+  sitios.json               webs vigiladas y umbrales
+  DESIGN.md                decisiones de estilo de la página: colores, tipos y componentes
 ```
 
 ## La página en local
@@ -65,7 +66,7 @@ http://127.0.0.1:5500/docs/index.html?pruebas=todo_ok
 http://127.0.0.1:5500/docs/index.html?pruebas=con_problemas
 ```
 
-La página se actualiza sola cada 5 minutos y sigue el tema claro/oscuro del sistema; el botón de la cabecera permite cambiarlo y recuerda la elección.
+La página se actualiza sola cada 5 minutos y va en tema oscuro por defecto; el botón de la cabecera permite pasar al claro y recuerda la elección.
 
 ## Cómo añadir o quitar una web
 
