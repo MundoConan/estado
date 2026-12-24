@@ -144,15 +144,12 @@
       '" target="_blank" rel="noopener noreferrer">' + texto + ICO_ENLACE + '</a>';
   }
 
-  function pintarSiCambia(el, html, despues) {
+  function pintarSiCambia(el, html) {
     if (ultimoHtml.get(el) === html) {
       return false;
     }
     ultimoHtml.set(el, html);
     el.innerHTML = html;
-    if (despues) {
-      despues();
-    }
     return true;
   }
 
@@ -589,14 +586,8 @@
     });
   }
 
-  function renderGraficas(actual) {
+  function htmlTablaGraficas(actual) {
     var sitios = Array.isArray(actual.sitios) ? actual.sitios : [];
-    if (!sitios.length) {
-      elSeccionGraficas.hidden = true;
-      vaciar(elGraficas);
-      return;
-    }
-
     var html =
       '<table class="tabla tabla--graficas">' +
         '<caption class="visualmente-oculto">Gráfica del tiempo de respuesta de cada web en las últimas 24 horas o en los últimos 7 días</caption>' +
@@ -618,13 +609,28 @@
           '</tr>';
         }).join('') + '</tbody>' +
       '</table>';
+    return html;
+  }
+
+  function pintarTodasGraficas() {
+    elGraficas.querySelectorAll('.fila-grafica').forEach(function (fila) {
+      pintarFilaGrafica(fila, true);
+    });
+  }
+
+  // El HTML de la tabla no lleva datos (solo las webs y sus botones de rango), así que no dice
+  // si el historial cambió. Las gráficas se repintan en cada carga, se reescriba la tabla o no.
+  function renderGraficas(actual) {
+    var sitios = Array.isArray(actual.sitios) ? actual.sitios : [];
+    if (!sitios.length) {
+      elSeccionGraficas.hidden = true;
+      vaciar(elGraficas);
+      return;
+    }
 
     elSeccionGraficas.hidden = false;
-    pintarSiCambia(elGraficas, html, function () {
-      elGraficas.querySelectorAll('.fila-grafica').forEach(function (fila) {
-        pintarFilaGrafica(fila, true);
-      });
-    });
+    pintarSiCambia(elGraficas, htmlTablaGraficas(actual));
+    pintarTodasGraficas();
   }
 
   /* ---------- Incidencias ---------- */
@@ -700,7 +706,7 @@
         '<div class="incidencia-cabecera">' +
           '<h4>' + enlaceExterno('', enlace, escapar(incidencia.titulo)) + '</h4>' +
           '<p class="etiquetas"><span class="etiqueta">' + tipo + '</span>' +
-            '<span class="etiqueta">' + etiquetaEstado(incidencia.estado) + '</span></p>' +
+            '<span class="etiqueta">' + escapar(etiquetaEstado(incidencia.estado)) + '</span></p>' +
         '</div>' +
         '<p class="incidencia-meta">' + escapar(fechas) + ' · ' + escapar(websTexto(incidencia.webs, sitios)) + '</p>' +
         '<p class="incidencia-texto">' + escapar(partes.texto) + '</p>' +
@@ -769,22 +775,39 @@
     renderGraficas(actual);
   }
 
+  // Las cargas se pueden solapar (un refresco que va lento, volver a la pestaña, el botón de
+  // reintentar), así que cada una lleva su número. Los datos de una carga solo se enseñan si no
+  // han enseñado ya los suyos otra más nueva: la que llega tarde no pisa a la nueva. Y de un fallo
+  // solo se entera la página si viene de la última carga empezada, que es la que manda.
+  var ultimaCargaEmpezada = 0;
+  var ultimaCargaMostrada = 0;
+
   function cargar() {
+    var numero = ++ultimaCargaEmpezada;
     return Promise.all([
       obtenerJSON('actual.json'),
       obtenerJSON('historial.json').catch(function () { return null; }),
       obtenerJSON('incidencias.json').catch(function () { return null; })
     ]).then(function (resultados) {
+      // Una carga más nueva ya enseñó sus datos: esta llegó tarde y se descarta.
+      if (numero <= ultimaCargaMostrada) {
+        return;
+      }
       var actual = resultados[0];
       if (!actual || typeof actual !== 'object' || !Array.isArray(actual.sitios)) {
         throw new Error('actual.json no tiene la forma esperada');
       }
+      ultimaCargaMostrada = numero;
       estado.actual = actual;
       estado.historial = resultados[1];
       estado.incidencias = resultados[2];
       estado.ultimaCarga = Date.now();
       renderizar();
     }).catch(function (error) {
+      // Hay una carga más nueva (en marcha o ya resuelta): ella es la que dice si algo falla.
+      if (numero !== ultimaCargaEmpezada) {
+        return;
+      }
       if (estado.actual) {
         pintarSiCambia(elAviso, ICO_AVISO + '<span>No se ha podido actualizar el estado. Se reintentará en unos minutos.</span>');
         elAviso.hidden = false;
@@ -818,6 +841,10 @@
       b.setAttribute('aria-pressed', String(Number(b.getAttribute('data-rango')) === rango));
     });
 
+    // Los botones ya han cambiado en pantalla: lo último pintado debe ser lo que hay, o el
+    // siguiente refresco lo vería distinto y reescribiría la tabla con el foco dentro.
+    ultimoHtml.set(elGraficas, htmlTablaGraficas(estado.actual));
+
     pintarFilaGrafica(fila, true);
   });
 
@@ -834,7 +861,10 @@
 
     var caja = segmento.getBoundingClientRect();
     var margen = 10;
-    var x = Math.min(window.innerWidth - margen, Math.max(margen, caja.left + caja.width / 2));
+    // Centrado en el día, pero sin salirse de la ventana: el riel llega hasta los bordes de la
+    // tabla, así que sus primeros y últimos días quedan pegados a los de la pantalla.
+    var mitad = elTooltip.offsetWidth / 2;
+    var x = Math.min(window.innerWidth - margen - mitad, Math.max(margen + mitad, caja.left + caja.width / 2));
     var y = caja.top - 8;
     elTooltip.style.left = x + 'px';
     elTooltip.style.top = y + 'px';
