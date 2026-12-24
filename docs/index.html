@@ -1,24 +1,28 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-tema="oscuro">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Estado de MundoConan</title>
   <meta name="description" content="Estado de las webs públicas de MundoConan: funcionamiento, historial de 90 días, tiempos de respuesta e incidencias.">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#070b16" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#070b16">
+  <meta name="theme-color" content="#f4f6fb" media="not all">
   <!-- Icono de pestaña: lupa de Detective Conan dibujada a mano sobre una rejilla de 16 × 16 (azulejo dorado,
        aro fino, mango oscuro, cristal azul). Azuel la eligió el 2026-12-21 y pidió el cristal sin brillos
        ni reflejos. Va dibujada aquí mismo, en un data URI, para no cargar ningún fichero. -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3.5' fill='%23f5b942'/%3E%3Cpath d='M9.9 9.9l3.2 3.2' fill='none' stroke='%230e1630' stroke-width='2.2' stroke-linecap='round'/%3E%3Ccircle cx='6.75' cy='6.75' r='4.25' fill='%234f7cff' stroke='%230e1630' stroke-width='1'/%3E%3C/svg%3E">
   <script>
-    // Aplica el tema guardado antes de pintar para evitar un parpadeo.
+    // El tema por defecto es el oscuro. Aquí se aplica el elegido y guardado antes de pintar,
+    // para que no parpadee ni la página ni la barra del navegador.
     try {
       var temaGuardado = localStorage.getItem('estado-tema');
       if (temaGuardado === 'claro' || temaGuardado === 'oscuro') {
         document.documentElement.dataset.tema = temaGuardado;
       }
+      var barras = document.querySelectorAll('meta[name="theme-color"]');
+      barras[0].media = temaGuardado === 'claro' ? 'not all' : 'all';
+      barras[1].media = temaGuardado === 'claro' ? 'all' : 'not all';
     } catch (e) {}
   </script>
   <link rel="stylesheet" href="estilo.css">

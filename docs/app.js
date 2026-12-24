@@ -885,28 +885,18 @@
 
   /* ---------- Tema ---------- */
 
+  // El tema por defecto es el oscuro (lo trae el HTML); solo «claro» lo cambia.
   function temaEsOscuro() {
-    var tema = document.documentElement.getAttribute('data-tema');
-    if (tema === 'oscuro') {
-      return true;
-    }
-    if (tema === 'claro') {
-      return false;
-    }
-    return window.matchMedia('(prefers-color-scheme: dark)').matches;
+    return document.documentElement.getAttribute('data-tema') !== 'claro';
   }
 
-  // El color de la barra del navegador sigue el tema elegido; sin elección,
-  // cada pieza se entrega solo a su tema del sistema, como está escrita.
+  // El color de la barra del navegador sigue el tema de la página: la etiqueta del tema
+  // contrario se retira con media, igual que hace el arranque de index.html.
   function fijarThemeColor(tema) {
     var metas = document.querySelectorAll('meta[name="theme-color"]');
     for (var i = 0; i < metas.length; i++) {
       var claro = metas[i].getAttribute('content') === '#f4f6fb';
-      if (tema === 'claro' || tema === 'oscuro') {
-        metas[i].media = (tema === 'claro') === claro ? 'all' : 'not all';
-      } else {
-        metas[i].media = claro ? '(prefers-color-scheme: light)' : '(prefers-color-scheme: dark)';
-      }
+      metas[i].media = (tema === 'claro') === claro ? 'all' : 'not all';
     }
   }
 
@@ -926,15 +916,6 @@
     } catch (e) {}
     actualizarBotonTema();
   });
-
-  if (window.matchMedia) {
-    var consultaOscuro = window.matchMedia('(prefers-color-scheme: dark)');
-    if (consultaOscuro.addEventListener) {
-      consultaOscuro.addEventListener('change', actualizarBotonTema);
-    } else if (consultaOscuro.addListener) {
-      consultaOscuro.addListener(actualizarBotonTema);
-    }
-  }
 
   /* ---------- Arranque ---------- */
 

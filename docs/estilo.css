@@ -51,7 +51,7 @@
   --transicion: 140ms cubic-bezier(.2, .8, .2, 1);
 }
 
-/* Tema oscuro: manual y automático. */
+/* Tema oscuro: el que viene por defecto (el HTML trae data-tema="oscuro"). */
 :root[data-tema="oscuro"] {
   color-scheme: dark;
 
@@ -93,47 +93,9 @@
   --sombra: 0 8px 24px rgba(0, 0, 0, .45);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-tema="claro"]) {
-    color-scheme: dark;
-
-    --fondo: #070b16;
-    --superficie: #141e35;
-    --superficie-2: rgba(234, 240, 253, .05);
-    --texto: #eaf0fd;
-    --texto-2: #b1bdd8;
-    --texto-3: #8494b5;
-    --borde: rgba(255, 255, 255, .09);
-    --borde-fuerte: rgba(255, 255, 255, .28);
-    --casilla-borde: rgba(234, 240, 253, .5);
-
-    --verde: #2bc48a;
-    --verde-borde: #2bc48a;
-    --ambar: #f5b942;
-    --ambar-borde: #f5b942;
-    --carmesi: #ff5468;
-    --carmesi-borde: #ff5468;
-    --dorado: #f5b942;
-    --azul: #5b8cff;
-    --grafica-linea: #5b8cff;
-
-    --placa-1: #eaf0fd;
-    --placa-2: #eaf0fd;
-    --placa-texto: #070b16;
-    --placa-texto-2: #3e4b6b;
-    --placa-filete: rgba(7, 11, 22, .18);
-    --placa-casilla: rgba(7, 11, 22, .5);
-    --placa-carmesi: #d3192f;
-    --placa-ambar: #c96a00;
-    --placa-verde: #2bc48a;
-
-    --azulejo-1: #f5b942;
-    --azulejo-2: #d9a232;
-    --azulejo-trazo: #070b16;
-    --azulejo-realce: #ffffff;
-
-    --sombra: 0 8px 24px rgba(0, 0, 0, .45);
-  }
+/* Elegido el claro, los controles y la barra de scroll del navegador también van en claro. */
+:root[data-tema="claro"] {
+  color-scheme: light;
 }
 
 /* Algunas clases definen display (flex, grid); [hidden] debe ganar siempre. */
@@ -370,18 +332,6 @@ a:hover {
 [data-tema="claro"] .ico--sol,
 [data-tema="oscuro"] .ico--luna {
   display: none;
-}
-
-@media (prefers-color-scheme: light) {
-  :root:not([data-tema="oscuro"]) .ico--sol {
-    display: none;
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-tema="claro"]) .ico--luna {
-    display: none;
-  }
 }
 
 /* ---------- Placa del veredicto: la única superficie invertida ---------- */

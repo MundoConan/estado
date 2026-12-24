@@ -287,7 +287,7 @@ Una sola columna centrada en un contenedor de `min(1280px, 100% − 48px)`: 1280
 - **Hasta 959 px**: cada fila de tabla se apila. Nombre y estado van en la primera línea; las cifras debajo, con su etiqueta delante («Tiempo de respuesta:», «Últimos 90 días:»); el riel, a todo el ancho; y bajo él, «hace 90 días» y «hoy». La cabecera de la tabla se oculta a la vista. La placa pasa a dos columnas (cuadro y texto), con el veredicto sobre el detalle y sin filete entre ellos, y la incidencia en curso ocupa una tercera fila a todo el ancho, bajo un filete. Incidencias y estados vacíos bajan su relleno a 16 px.
 - **Hasta 719 px**: márgenes de 16 px; azulejo de 32 px; el título de la página pierde las mayúsculas y el tracking; la placa y el aviso bajan su relleno; las filas se aprietan a 12 px; el pie apila sus dos líneas.
 
-**Temas.** Claro y oscuro usan las mismas variables. El tema se fuerza con `data-tema="claro"` u `data-tema="oscuro"` en el elemento raíz: el botón de la cabecera lo cambia y lo recuerda en el navegador, y sin elección sigue al sistema. Se aplica antes de pintar la página, y el color de la barra del navegador acompaña al tema (#f4f6fb y #070b16).
+**Temas.** Claro y oscuro usan las mismas variables. El tema va en `data-tema`, en el elemento raíz: el oscuro es el que viene por defecto (lo trae el HTML) y el claro se elige con el botón de la cabecera, que lo recuerda en el navegador. Se aplica antes de pintar la página, y el color de la barra del navegador acompaña al tema (#070b16 y #f4f6fb); con el claro, también van en claro los controles y la barra de scroll del navegador.
 
 ### Named Rules
 

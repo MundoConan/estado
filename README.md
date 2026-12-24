@@ -66,7 +66,7 @@ http://127.0.0.1:5500/docs/index.html?pruebas=todo_ok
 http://127.0.0.1:5500/docs/index.html?pruebas=con_problemas
 ```
 
-La página se actualiza sola cada 5 minutos y sigue el tema claro/oscuro del sistema; el botón de la cabecera permite cambiarlo y recuerda la elección.
+La página se actualiza sola cada 5 minutos y va en tema oscuro por defecto; el botón de la cabecera permite pasar al claro y recuerda la elección.
 
 ## Cómo añadir o quitar una web
 
